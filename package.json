@@ -1,0 +1,14 @@
+{
+  "name": "focoquest",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "concurrently -n api -c blue \"npm --prefix backend run dev\"",
+    "dev:demo": "concurrently -n api -c blue \"DEMO=true npm --prefix backend run dev\"",
+    "test": "npm --prefix backend test",
+    "db:reset": "echo 'db:reset ainda não existe: será criado no P3.'"
+  },
+  "devDependencies": {
+    "concurrently": "^10.0.7"
+  }
+}
