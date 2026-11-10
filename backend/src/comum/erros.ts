@@ -1,0 +1,45 @@
+// Comum — erros de regra de negócio e o status HTTP de cada código.
+
+// Lançado quando uma regra é violada, ex.: new ErroDeDominio('SALDO_INSUFICIENTE', 'Moedas insuficientes.').
+export class ErroDeDominio extends Error {
+  readonly codigo: string;
+  readonly mensagem: string;
+
+  constructor(codigo: string, mensagem: string) {
+    super(mensagem);
+    this.name = 'ErroDeDominio';
+    this.codigo = codigo;
+    this.mensagem = mensagem;
+  }
+}
+
+// Status HTTP de cada código de erro citado na especificação (seção API REST).
+const STATUS_POR_CODIGO: Record<string, number> = {
+  // 400: entrada inválida
+  ENTRADA_INVALIDA: 400,
+  // 401: sem login ou login errado (login é opcional)
+  CREDENCIAIS_INVALIDAS: 401,
+  // 404: não encontrado
+  NAO_ENCONTRADO: 404,
+  // 409: conflito de estado
+  EMAIL_EM_USO: 409,
+  ALARME_EXISTENTE: 409,
+  SESSAO_ATIVA: 409,
+  // 422: regra de negócio violada
+  LIMITE_DE_PAUSAS: 422,
+  PAUSA_INCOMPLETA: 422,
+  FOCO_EM_ANDAMENTO: 422,
+  SALDO_INSUFICIENTE: 422,
+  SEM_ITEM: 422,
+  // 423: app bloqueado
+  APP_BLOQUEADO: 423,
+};
+
+// Código que não está na tabela vira 400.
+export function statusHttp(codigo: string): number {
+  const status = STATUS_POR_CODIGO[codigo];
+  if (status === undefined) {
+    return 400;
+  }
+  return status;
+}
