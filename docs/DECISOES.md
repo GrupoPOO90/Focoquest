@@ -11,3 +11,9 @@
 | 2026-11-15 | P2 | Cada evento tem um campo `tipo`; o assinante recebe `Evento` e usa `instanceof` para ler os campos. | Evita generics no barramento (regra 2 de estilo). |
 | 2026-11-15 | P2 | `minutosPorDia` não arredonda os minutos. | Quem soma os pedaços decide como arredondar, sem perder segundos no caminho. |
 | 2026-11-15 | P2 | `RelogioAcelerado` anda na velocidade real (fator 1) e só adianta pelos botões da demo. | É o que o prompt descreve; o fator que `GET /demo/relogio` devolve fica para o P4. |
+| 2026-11-15 | P3 | Não achei erro no SQL da especificação: as migrations são cópias fiéis, exceto a 030 (simplificação 4). | — |
+| 2026-11-15 | P3 | O banco padrão fica em `backend/data/focoquest.db`, com caminho calculado a partir do próprio `banco.ts`; `DB_PATH` troca o caminho no `db:reset`. | Funciona igual rodando da raiz ou de `backend/`. |
+| 2026-11-15 | P3 | `db:reset` roda `src/resetarBanco.ts`, um script separado do `seed.ts`. | Mantém o `seed.ts` só com dados, sem lógica de apagar arquivo. |
+| 2026-11-15 | P3 | Os seeds recebem `agora` por parâmetro e usam `INSERT OR IGNORE`. | Relógio injetado (regra 6) e seed que pode rodar de novo sem erro. |
+| 2026-11-15 | P3 | `_migrations` guarda só o nome do arquivo. | Não precisa de horário, então não depende do relógio. |
+| 2026-11-15 | P3 | Ícones dos apps são iniciais de 1 ou 2 letras (IG, TT, YT…). | A especificação pede iniciais no lugar de logotipos (D13). |
