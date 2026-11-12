@@ -17,3 +17,8 @@
 | 2026-11-15 | P3 | Os seeds recebem `agora` por parâmetro e usam `INSERT OR IGNORE`. | Relógio injetado (regra 6) e seed que pode rodar de novo sem erro. |
 | 2026-11-15 | P3 | `_migrations` guarda só o nome do arquivo. | Não precisa de horário, então não depende do relógio. |
 | 2026-11-15 | P3 | Ícones dos apps são iniciais de 1 ou 2 letras (IG, TT, YT…). | A especificação pede iniciais no lugar de logotipos (D13). |
+| 2026-11-15 | P4 | `req.usuarioId` é declarado com `declare module 'express-serve-static-core'` em `app.ts`. | É o jeito do TypeScript acrescentar um campo ao `Request` do Express, sem precisar de `namespace`. |
+| 2026-11-15 | P4 | Códigos extras: `ERRO_INTERNO` (500) e JSON mal formado → 400 `ENTRADA_INVALIDA`. | Mantém o formato `{ erro, mensagem }` em todas as respostas de erro. |
+| 2026-11-15 | P4 | `GET /api/demo/relogio` devolve `{ agora, dia, hora, fator: 1 }`; `avancar` exige minutos inteiros > 0. | A especificação pede hora simulada e fator; `dia` e `hora` locais poupam conta no frontend. |
+| 2026-11-15 | P4 | O `main.ts` não roda o seed ao subir. | O seed continua no `npm run db:reset`; rode-o antes do primeiro `npm run dev`. |
+| 2026-11-15 | P4 | O `AgendadorDiario` guarda o último dia só na memória. | Ao reiniciar o servidor, ele começa do dia atual; os prompts seguintes podem persistir se precisarem. |
