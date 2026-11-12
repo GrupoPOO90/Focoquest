@@ -22,3 +22,9 @@
 | 2026-11-15 | P4 | `GET /api/demo/relogio` devolve `{ agora, dia, hora, fator: 1 }`; `avancar` exige minutos inteiros > 0. | A especificação pede hora simulada e fator; `dia` e `hora` locais poupam conta no frontend. |
 | 2026-11-15 | P4 | O `main.ts` não roda o seed ao subir. | O seed continua no `npm run db:reset`; rode-o antes do primeiro `npm run dev`. |
 | 2026-11-15 | P4 | O `AgendadorDiario` guarda o último dia só na memória. | Ao reiniciar o servidor, ele começa do dia atual; os prompts seguintes podem persistir se precisarem. |
+| 2026-11-15 | P5 | `ErroDeDominio` ganhou um terceiro parâmetro opcional `dados`, que o `app.ts` espalha no corpo junto de `erro` e `mensagem`. | É o jeito simples de o 423 levar `motivo` e `tentativaId`. |
+| 2026-11-15 | P5 | `Aplicativo` usa campos `readonly` públicos; `SessaoDeUso` deixa o fim `private` (só `fechar` muda) com uma leitura `get fim()`. | O catálogo nunca muda, então não precisa de `private` + métodos de leitura; o que muda fica protegido. |
+| 2026-11-15 | P5 | O serviço não pergunta ao Bloqueador sobre apps `ESSENCIAL` (`ehEssencial`). | RN07: essenciais nunca são bloqueados, seja qual for o bloqueador plugado. |
+| 2026-11-15 | P5 | Abrir o app que já está aberto continua a mesma sessão. | Evita picotar o uso em sessões de segundos quando a tela pede o mesmo app de novo. |
+| 2026-11-15 | P5 | `fechar` recebe também o `usuarioId` e só fecha sessões do próprio usuário (senão 404); fechar duas vezes → 409 `SESSAO_JA_FECHADA`. | Já deixa pronto para o login opcional. |
+| 2026-11-15 | P5 | Os minutos de uso não são arredondados (ex.: 4,5 min). | Segue a decisão do P2; quem compara com a meta decide. |

@@ -9,6 +9,12 @@ import { Relogio } from './comum/interfaces.js';
 import { RelogioAcelerado, RelogioSistema } from './comum/relogio.js';
 import { criarRotasDemo } from './comum/rotasDemo.js';
 import { AgendadorDiario } from './m1-uso/AgendadorDiario.js';
+import { ConsultaDeUsoPorSessoes } from './m1-uso/ConsultaDeUsoPorSessoes.js';
+import { BloqueadorProvisorio, RegistroDeTentativasProvisorio } from './m1-uso/provisorios.js';
+import { RepositorioDeApps } from './m1-uso/RepositorioDeApps.js';
+import { RepositorioDeSessoesDeUso } from './m1-uso/RepositorioDeSessoesDeUso.js';
+import { criarRotasDeUso } from './m1-uso/rotas.js';
+import { ServicoDeUsoDeApps } from './m1-uso/ServicoDeUsoDeApps.js';
 
 // ---------- Configuração (variáveis de ambiente) ----------
 const porta = Number(process.env.PORT ?? 3333);
@@ -17,7 +23,6 @@ const demo = process.env.DEMO === 'true';
 
 // ---------- Peças comuns ----------
 const banco = abrirBanco(caminhoDoBanco);
-void banco; // os repositórios passam a usar o banco a partir do P5
 const relogioDemo = new RelogioAcelerado();
 const relogio: Relogio = demo ? relogioDemo : new RelogioSistema();
 const barramento = new BarramentoDeEventos();
@@ -25,7 +30,23 @@ const agendador = new AgendadorDiario(relogio, barramento);
 const rotas: Router[] = [];
 
 // ---------- M1 — Lucas: uso de apps, estatísticas e alarmes ----------
-// (P5, P11 e P12 criam aqui repositórios, serviços e rotas do M1)
+const repositorioDeApps = new RepositorioDeApps(banco);
+const repositorioDeSessoesDeUso = new RepositorioDeSessoesDeUso(banco);
+// ConsultaDeUso: o M3 (P8) vai recebê-la para calcular a meta diária.
+const consultaDeUso = new ConsultaDeUsoPorSessoes(repositorioDeSessoesDeUso, relogio);
+void consultaDeUso;
+// Provisórios até o M2 existir: o P6 troca o bloqueador e o P7 troca o registro de tentativas.
+const bloqueador = new BloqueadorProvisorio();
+const registroDeTentativas = new RegistroDeTentativasProvisorio();
+const servicoDeUso = new ServicoDeUsoDeApps(
+  repositorioDeApps,
+  repositorioDeSessoesDeUso,
+  relogio,
+  bloqueador,
+  registroDeTentativas,
+);
+rotas.push(criarRotasDeUso(servicoDeUso));
+// (P11 e P12 criam aqui estatísticas e alarmes)
 
 // ---------- M2 — Rafael: perfis de bloqueio e pausa consciente ----------
 // (P6 e P7)

@@ -1,15 +1,20 @@
 // Comum — erros de regra de negócio e o status HTTP de cada código.
 
+// Dados extras que vão junto no corpo da resposta, ex.: { motivo: 'AGENDA', tentativaId: 7 }.
+export type DadosDoErro = Record<string, string | number>;
+
 // Lançado quando uma regra é violada, ex.: new ErroDeDominio('SALDO_INSUFICIENTE', 'Moedas insuficientes.').
 export class ErroDeDominio extends Error {
   readonly codigo: string;
   readonly mensagem: string;
+  readonly dados: DadosDoErro;
 
-  constructor(codigo: string, mensagem: string) {
+  constructor(codigo: string, mensagem: string, dados: DadosDoErro = {}) {
     super(mensagem);
     this.name = 'ErroDeDominio';
     this.codigo = codigo;
     this.mensagem = mensagem;
+    this.dados = dados;
   }
 }
 
@@ -25,6 +30,7 @@ const STATUS_POR_CODIGO: Record<string, number> = {
   EMAIL_EM_USO: 409,
   ALARME_EXISTENTE: 409,
   SESSAO_ATIVA: 409,
+  SESSAO_JA_FECHADA: 409,
   // 422: regra de negócio violada
   LIMITE_DE_PAUSAS: 422,
   PAUSA_INCOMPLETA: 422,

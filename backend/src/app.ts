@@ -40,7 +40,10 @@ function tratarErro(erro: unknown, _req: Request, res: Response, next: NextFunct
     return;
   }
   if (erro instanceof ErroDeDominio) {
-    res.status(statusHttp(erro.codigo)).json({ erro: erro.codigo, mensagem: erro.mensagem });
+    // Os dados extras (ex.: motivo e tentativaId no 423) vão no mesmo nível de erro e mensagem.
+    res
+      .status(statusHttp(erro.codigo))
+      .json({ erro: erro.codigo, mensagem: erro.mensagem, ...erro.dados });
     return;
   }
   // JSON mal formado no corpo da requisição.
