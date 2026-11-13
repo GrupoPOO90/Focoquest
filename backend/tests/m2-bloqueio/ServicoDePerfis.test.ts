@@ -8,7 +8,7 @@ import { ServicoDePerfis } from '../../src/m2-bloqueio/ServicoDePerfis.js';
 import { RepositorioDeApps } from '../../src/m1-uso/RepositorioDeApps.js';
 import { RepositorioDeSessoesDeUso } from '../../src/m1-uso/RepositorioDeSessoesDeUso.js';
 import { ServicoDeUsoDeApps } from '../../src/m1-uso/ServicoDeUsoDeApps.js';
-import { RegistroDeTentativasProvisorio } from '../../src/m1-uso/provisorios.js';
+import { RegistroDeTeste } from '../m1-uso/apoio.js';
 import { seedM2 } from '../../src/seed.js';
 import { criarBancoDeTeste } from '../apoio/banco.js';
 
@@ -106,7 +106,7 @@ describe('RN07 — aceite com o seed', () => {
       new RepositorioDeSessoesDeUso(banco),
       relogio,
       composto,
-      new RegistroDeTentativasProvisorio(),
+      new RegistroDeTeste(),
     );
     expect(() => uso.abrir(1, 'instagram')).toThrow(
       expect.objectContaining({

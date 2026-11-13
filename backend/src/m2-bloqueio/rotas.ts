@@ -1,6 +1,7 @@
 // M2 — RN05, RN06: rotas /perfis-bloqueio.
 import { Request, Response, Router } from 'express';
 import { ErroDeDominio } from '../comum/erros.js';
+import { ServicoDePausaConsciente } from './ServicoDePausaConsciente.js';
 import { EntradaDePerfil, ServicoDePerfis } from './ServicoDePerfis.js';
 
 export function criarRotasDePerfis(servico: ServicoDePerfis): Router {
@@ -46,7 +47,7 @@ export function criarRotasDePerfis(servico: ServicoDePerfis): Router {
 function lerId(texto: unknown): number {
   const id = Number(texto);
   if (!Number.isInteger(id) || id <= 0) {
-    throw new ErroDeDominio('ENTRADA_INVALIDA', 'O id do perfil deve ser um número inteiro.');
+    throw new ErroDeDominio('ENTRADA_INVALIDA', 'O id deve ser um número inteiro.');
   }
   return id;
 }
@@ -67,4 +68,20 @@ function lerEntradaDePerfil(corpo: unknown): EntradaDePerfil {
     throw new ErroDeDominio('ENTRADA_INVALIDA', 'diasDaSemana deve ser uma lista de números.');
   }
   return { nome, apps, diasDaSemana, inicio, fim };
+}
+
+// RN08: tela de pausa consciente.
+export function criarRotasDeTentativas(servico: ServicoDePausaConsciente): Router {
+  const rotas = Router();
+
+  rotas.get('/tentativas/:id', (req: Request, res: Response) => {
+    res.json(servico.consultar(req.usuarioId, lerId(req.params.id)));
+  });
+
+  // 200 { liberadoAte }; 422 PAUSA_INCOMPLETA antes de 10 s; 409 TENTATIVA_JA_USADA.
+  rotas.post('/tentativas/:id/ignorar', (req: Request, res: Response) => {
+    res.json(servico.ignorar(req.usuarioId, lerId(req.params.id)));
+  });
+
+  return rotas;
 }

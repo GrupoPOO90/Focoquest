@@ -10,15 +10,18 @@ import { RelogioAcelerado, RelogioSistema } from './comum/relogio.js';
 import { criarRotasDemo } from './comum/rotasDemo.js';
 import { AgendadorDiario } from './m1-uso/AgendadorDiario.js';
 import { ConsultaDeUsoPorSessoes } from './m1-uso/ConsultaDeUsoPorSessoes.js';
-import { RegistroDeTentativasProvisorio } from './m1-uso/provisorios.js';
 import { RepositorioDeApps } from './m1-uso/RepositorioDeApps.js';
 import { RepositorioDeSessoesDeUso } from './m1-uso/RepositorioDeSessoesDeUso.js';
 import { criarRotasDeUso } from './m1-uso/rotas.js';
 import { ServicoDeUsoDeApps } from './m1-uso/ServicoDeUsoDeApps.js';
 import { BloqueadorComposto } from './m2-bloqueio/BloqueadorComposto.js';
+import { BloqueioComLiberacao } from './m2-bloqueio/BloqueioComLiberacao.js';
 import { BloqueioPorAgenda } from './m2-bloqueio/BloqueioPorAgenda.js';
+import { PausaConsciente } from './m2-bloqueio/PoliticaDeDesbloqueio.js';
+import { RepositorioDeTentativas } from './m2-bloqueio/RepositorioDeTentativas.js';
 import { RepositorioDePerfis } from './m2-bloqueio/RepositorioDePerfis.js';
-import { criarRotasDePerfis } from './m2-bloqueio/rotas.js';
+import { criarRotasDePerfis, criarRotasDeTentativas } from './m2-bloqueio/rotas.js';
+import { ServicoDePausaConsciente } from './m2-bloqueio/ServicoDePausaConsciente.js';
 import { ServicoDePerfis } from './m2-bloqueio/ServicoDePerfis.js';
 
 // ---------- Configuração (variáveis de ambiente) ----------
@@ -48,15 +51,23 @@ const appsEssenciais = repositorioDeApps
   .listar()
   .filter((app) => app.ehEssencial())
   .map((app) => app.id);
-// Os próximos prompts acrescentam bloqueadores com bloqueador.adicionar(...) (P8 meta, P9 foco).
-const bloqueador = new BloqueadorComposto(
+// Os próximos prompts acrescentam regras com bloqueadorComposto.adicionar(...) (P8 meta, P9 foco).
+const bloqueadorComposto = new BloqueadorComposto(
   [new BloqueioPorAgenda(repositorioDePerfis)],
   appsEssenciais,
 );
 const servicoDePerfis = new ServicoDePerfis(repositorioDePerfis, relogio);
 rotas.push(criarRotasDePerfis(servicoDePerfis));
-// Provisório até o P7 (pausa consciente do M2).
-const registroDeTentativas = new RegistroDeTentativasProvisorio();
+// RN08: pausa consciente. Quem ignorou a pausa fica liberado por 5 min antes de qualquer regra.
+const repositorioDeTentativas = new RepositorioDeTentativas(banco);
+const servicoDePausaConsciente = new ServicoDePausaConsciente(
+  repositorioDeTentativas,
+  relogio,
+  barramento,
+  new PausaConsciente(),
+);
+const bloqueador = new BloqueioComLiberacao(bloqueadorComposto, repositorioDeTentativas);
+rotas.push(criarRotasDeTentativas(servicoDePausaConsciente));
 
 // ---------- M1 — Lucas: uso de apps (depois do M2, porque pergunta ao bloqueador) ----------
 const servicoDeUso = new ServicoDeUsoDeApps(
@@ -64,7 +75,7 @@ const servicoDeUso = new ServicoDeUsoDeApps(
   repositorioDeSessoesDeUso,
   relogio,
   bloqueador,
-  registroDeTentativas,
+  servicoDePausaConsciente,
 );
 rotas.push(criarRotasDeUso(servicoDeUso));
 // (P11 e P12 criam aqui estatísticas e alarmes)

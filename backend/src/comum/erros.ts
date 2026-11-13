@@ -34,6 +34,7 @@ const STATUS_POR_CODIGO: Record<string, number> = {
   SESSAO_ATIVA: 409,
   SESSAO_JA_FECHADA: 409,
   PERFIL_INATIVO_AGORA: 409,
+  TENTATIVA_JA_USADA: 409,
   // 422: regra de negócio violada
   LIMITE_DE_PAUSAS: 422,
   PAUSA_INCOMPLETA: 422,

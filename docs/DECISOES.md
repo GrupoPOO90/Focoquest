@@ -37,3 +37,8 @@
 | 2026-11-15 | P6 | `GET /perfis-bloqueio` devolve também `bloqueandoAgora`, `pausadoAte` e `pausasRestantesHoje`. | A tela Bloqueios mostra o interruptor e o botão de pausar sem fazer contas. |
 | 2026-11-15 | P6 | Quando dois perfis cobrem o mesmo app, o `ate` do `BloqueioPorAgenda` é o fim mais tardio. | O app só fica livre quando todos os perfis terminarem. |
 | 2026-11-15 | P6 | O `BloqueadorProvisorio` foi apagado. | O `main.ts` não usa mais e nenhum teste depende dele. |
+| 2026-11-15 | P7 | `PoliticaDeDesbloqueio` tem também `segundosRestantes(tentativa, agora)`. | `GET /tentativas/:id` precisa dos segundos que faltam sem que o serviço conheça a política concreta (Strategy). |
+| 2026-11-15 | P7 | `consultar` e `ignorar` recebem o `usuarioId` e só acham tentativas do próprio usuário (senão 404). | Mesmo padrão do P5 e do P6, pronto para o login opcional. |
+| 2026-11-15 | P7 | `TENTATIVA_JA_USADA` → 409. | Conflito de estado: a tentativa já foi usada. |
+| 2026-11-15 | P7 | A liberação de 5 min vale para o app em qualquer motivo de bloqueio (inclusive FOCO). | RN08 não distingue motivos; a RN12 cuida de interromper o foco pelo evento `PausaIgnorada`. |
+| 2026-11-15 | P7 | O 423 continua sem o campo `ate`. | A especificação pede só `{ motivo, tentativaId }`; `GET /apps` já mostra a situação. |
