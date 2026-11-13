@@ -45,9 +45,28 @@ export function seedM1(banco: Banco, agora: Date): void {
   }
 }
 
-// M2 (Rafael): será preenchida no P18 (dados de demonstração).
+// M2 (Rafael): perfis Trabalho, Estudo e Sono com os apps de distração.
 export function seedM2(banco: Banco): void {
-  void banco;
+  const distracoes = ['instagram', 'tiktok', 'youtube', 'x', 'jogo'];
+  // [id, nome, início, fim, dias da semana (0 = domingo), ativo]
+  const perfis = [
+    [1, 'Trabalho', '14:00', '18:00', '1,2,3,4,5', 1],
+    [2, 'Estudo', '08:00', '12:00', '1,2,3,4,5', 1],
+    [3, 'Sono', '23:00', '07:00', '0,1,2,3,4,5,6', 0],
+  ];
+  const inserirPerfil = banco.prepare(
+    `INSERT OR IGNORE INTO perfis_bloqueio (id, usuario_id, nome, inicio, fim, dias_semana, ativo)
+     VALUES (?, 1, ?, ?, ?, ?, ?)`,
+  );
+  const inserirApp = banco.prepare(
+    'INSERT OR IGNORE INTO perfil_bloqueio_apps (perfil_id, app_id) VALUES (?, ?)',
+  );
+  for (const perfil of perfis) {
+    inserirPerfil.run(perfil[0], perfil[1], perfil[2], perfil[3], perfil[4], perfil[5]);
+    for (const appId of distracoes) {
+      inserirApp.run(perfil[0], appId);
+    }
+  }
 }
 
 // M3 (Vitória): será preenchida no P18 (dados de demonstração).

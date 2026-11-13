@@ -10,11 +10,16 @@ import { RelogioAcelerado, RelogioSistema } from './comum/relogio.js';
 import { criarRotasDemo } from './comum/rotasDemo.js';
 import { AgendadorDiario } from './m1-uso/AgendadorDiario.js';
 import { ConsultaDeUsoPorSessoes } from './m1-uso/ConsultaDeUsoPorSessoes.js';
-import { BloqueadorProvisorio, RegistroDeTentativasProvisorio } from './m1-uso/provisorios.js';
+import { RegistroDeTentativasProvisorio } from './m1-uso/provisorios.js';
 import { RepositorioDeApps } from './m1-uso/RepositorioDeApps.js';
 import { RepositorioDeSessoesDeUso } from './m1-uso/RepositorioDeSessoesDeUso.js';
 import { criarRotasDeUso } from './m1-uso/rotas.js';
 import { ServicoDeUsoDeApps } from './m1-uso/ServicoDeUsoDeApps.js';
+import { BloqueadorComposto } from './m2-bloqueio/BloqueadorComposto.js';
+import { BloqueioPorAgenda } from './m2-bloqueio/BloqueioPorAgenda.js';
+import { RepositorioDePerfis } from './m2-bloqueio/RepositorioDePerfis.js';
+import { criarRotasDePerfis } from './m2-bloqueio/rotas.js';
+import { ServicoDePerfis } from './m2-bloqueio/ServicoDePerfis.js';
 
 // ---------- Configuração (variáveis de ambiente) ----------
 const porta = Number(process.env.PORT ?? 3333);
@@ -29,15 +34,31 @@ const barramento = new BarramentoDeEventos();
 const agendador = new AgendadorDiario(relogio, barramento);
 const rotas: Router[] = [];
 
-// ---------- M1 — Lucas: uso de apps, estatísticas e alarmes ----------
+// ---------- M1 — Lucas: repositórios de apps e de uso ----------
 const repositorioDeApps = new RepositorioDeApps(banco);
 const repositorioDeSessoesDeUso = new RepositorioDeSessoesDeUso(banco);
 // ConsultaDeUso: o M3 (P8) vai recebê-la para calcular a meta diária.
 const consultaDeUso = new ConsultaDeUsoPorSessoes(repositorioDeSessoesDeUso, relogio);
 void consultaDeUso;
-// Provisórios até o M2 existir: o P6 troca o bloqueador e o P7 troca o registro de tentativas.
-const bloqueador = new BloqueadorProvisorio();
+
+// ---------- M2 — Rafael: perfis de bloqueio e pausa consciente ----------
+const repositorioDePerfis = new RepositorioDePerfis(banco);
+// RN07: o composto precisa saber quais apps são essenciais; o main.ts lê isso do catálogo do M1.
+const appsEssenciais = repositorioDeApps
+  .listar()
+  .filter((app) => app.ehEssencial())
+  .map((app) => app.id);
+// Os próximos prompts acrescentam bloqueadores com bloqueador.adicionar(...) (P8 meta, P9 foco).
+const bloqueador = new BloqueadorComposto(
+  [new BloqueioPorAgenda(repositorioDePerfis)],
+  appsEssenciais,
+);
+const servicoDePerfis = new ServicoDePerfis(repositorioDePerfis, relogio);
+rotas.push(criarRotasDePerfis(servicoDePerfis));
+// Provisório até o P7 (pausa consciente do M2).
 const registroDeTentativas = new RegistroDeTentativasProvisorio();
+
+// ---------- M1 — Lucas: uso de apps (depois do M2, porque pergunta ao bloqueador) ----------
 const servicoDeUso = new ServicoDeUsoDeApps(
   repositorioDeApps,
   repositorioDeSessoesDeUso,
@@ -47,9 +68,6 @@ const servicoDeUso = new ServicoDeUsoDeApps(
 );
 rotas.push(criarRotasDeUso(servicoDeUso));
 // (P11 e P12 criam aqui estatísticas e alarmes)
-
-// ---------- M2 — Rafael: perfis de bloqueio e pausa consciente ----------
-// (P6 e P7)
 
 // ---------- M3 — Vitória: metas diárias, tempo de foco e streak ----------
 // (P8, P9 e P10)

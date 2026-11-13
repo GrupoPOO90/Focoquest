@@ -22,6 +22,8 @@ export class ErroDeDominio extends Error {
 const STATUS_POR_CODIGO: Record<string, number> = {
   // 400: entrada inválida
   ENTRADA_INVALIDA: 400,
+  HORARIO_INVALIDO: 400,
+  DURACAO_INVALIDA: 400,
   // 401: sem login ou login errado (login é opcional)
   CREDENCIAIS_INVALIDAS: 401,
   // 404: não encontrado
@@ -31,6 +33,7 @@ const STATUS_POR_CODIGO: Record<string, number> = {
   ALARME_EXISTENTE: 409,
   SESSAO_ATIVA: 409,
   SESSAO_JA_FECHADA: 409,
+  PERFIL_INATIVO_AGORA: 409,
   // 422: regra de negócio violada
   LIMITE_DE_PAUSAS: 422,
   PAUSA_INCOMPLETA: 422,

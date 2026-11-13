@@ -28,3 +28,12 @@
 | 2026-11-15 | P5 | Abrir o app que já está aberto continua a mesma sessão. | Evita picotar o uso em sessões de segundos quando a tela pede o mesmo app de novo. |
 | 2026-11-15 | P5 | `fechar` recebe também o `usuarioId` e só fecha sessões do próprio usuário (senão 404); fechar duas vezes → 409 `SESSAO_JA_FECHADA`. | Já deixa pronto para o login opcional. |
 | 2026-11-15 | P5 | Os minutos de uso não são arredondados (ex.: 4,5 min). | Segue a decisão do P2; quem compara com a meta decide. |
+| 2026-11-15 | P6 | O `BloqueadorComposto` recebe pelo construtor a lista de ids dos apps essenciais; o `main.ts` monta essa lista com o catálogo do M1. | O M2 não pode importar `Aplicativo` (regra 8) nem ler a tabela de outro módulo. |
+| 2026-11-15 | P6 | O `BloqueadorComposto` tem o método `adicionar(bloqueador)`. | É a forma clássica de plugar filhos no Composite; o P8 e o P9 acrescentam as regras de meta e foco sem mexer no M2. |
+| 2026-11-15 | P6 | No `main.ts`, o serviço de uso do M1 é criado depois da seção do M2. | Ele precisa do bloqueador; os repositórios do M1 continuam antes, porque o M2 usa o catálogo. |
+| 2026-11-15 | P6 | Pausar exige o perfil no horário e sem outra pausa valendo (senão 409 `PERFIL_INATIVO_AGORA`); o limite de 3 conta pelo dia local de início da pausa. | Pausa em cima de pausa gastaria o limite sem efeito; "por dia" segue o dia que vira às 00:00. |
+| 2026-11-15 | P6 | Novos códigos: `HORARIO_INVALIDO` e `DURACAO_INVALIDA` (400), `PERFIL_INATIVO_AGORA` (409). Um app fora do catálogo vira 400 `ENTRADA_INVALIDA`. | Duração e horário são entrada inválida; pausar fora do horário é conflito de estado. |
+| 2026-11-15 | P6 | Perfil precisa de nome, ao menos 1 app e ao menos 1 dia (0–6); repetidos são removidos. | Um perfil vazio nunca bloquearia nada. |
+| 2026-11-15 | P6 | `GET /perfis-bloqueio` devolve também `bloqueandoAgora`, `pausadoAte` e `pausasRestantesHoje`. | A tela Bloqueios mostra o interruptor e o botão de pausar sem fazer contas. |
+| 2026-11-15 | P6 | Quando dois perfis cobrem o mesmo app, o `ate` do `BloqueioPorAgenda` é o fim mais tardio. | O app só fica livre quando todos os perfis terminarem. |
+| 2026-11-15 | P6 | O `BloqueadorProvisorio` foi apagado. | O `main.ts` não usa mais e nenhum teste depende dele. |
