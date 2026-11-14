@@ -1,8 +1,9 @@
-// M3 — RN09, RN11: rotas /limites (metas diárias por app) e /foco (sessões Pomodoro).
+// M3 — RN09, RN10, RN11: rotas /limites (metas diárias), /foco (sessões Pomodoro) e /streak.
 import { Request, Response, Router } from 'express';
 import { ErroDeDominio } from '../comum/erros.js';
 import { ServicoDeFoco } from './ServicoDeFoco.js';
 import { ServicoDeMetas } from './ServicoDeMetas.js';
+import { ServicoDeStreak } from './ServicoDeStreak.js';
 
 export function criarRotasDeMetas(servicoDeMetas: ServicoDeMetas): Router {
   const rotas = Router();
@@ -75,4 +76,15 @@ function lerId(texto: unknown): number {
     throw new ErroDeDominio('ENTRADA_INVALIDA', 'O id da sessão deve ser um número inteiro.');
   }
   return id;
+}
+
+// RN10: streak atual, melhor streak e situação de hoje.
+export function criarRotasDeStreak(servicoDeStreak: ServicoDeStreak): Router {
+  const rotas = Router();
+
+  rotas.get('/streak', (req: Request, res: Response) => {
+    res.json(servicoDeStreak.consultar(req.usuarioId));
+  });
+
+  return rotas;
 }

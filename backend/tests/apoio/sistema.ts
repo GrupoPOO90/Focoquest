@@ -1,7 +1,8 @@
 // Apoio aos testes: liga os módulos do mesmo jeito que o main.ts, com banco em memória e relógio falso.
 // Os testes de ponta a ponta usam isto para conferir o sistema inteiro pela API.
 import { criarApp } from '../../src/app.js';
-import { BarramentoDeEventos, PausaIgnorada } from '../../src/comum/eventos.js';
+import { BarramentoDeEventos, DiaVirou, PausaIgnorada } from '../../src/comum/eventos.js';
+import { AgendadorDiario } from '../../src/m1-uso/AgendadorDiario.js';
 import { RelogioFalso } from '../../src/comum/relogio.js';
 import { ConsultaDeUsoPorSessoes } from '../../src/m1-uso/ConsultaDeUsoPorSessoes.js';
 import { RepositorioDeApps } from '../../src/m1-uso/RepositorioDeApps.js';
@@ -19,17 +20,24 @@ import { ServicoDePausaConsciente } from '../../src/m2-bloqueio/ServicoDePausaCo
 import { ServicoDePerfis } from '../../src/m2-bloqueio/ServicoDePerfis.js';
 import { BloqueioPorFoco } from '../../src/m3-metas/BloqueioPorFoco.js';
 import { BloqueioPorLimite } from '../../src/m3-metas/BloqueioPorLimite.js';
+import { RepositorioDeDiasCumpridos } from '../../src/m3-metas/RepositorioDeDiasCumpridos.js';
 import { RepositorioDeFoco } from '../../src/m3-metas/RepositorioDeFoco.js';
 import { RepositorioDeLimites } from '../../src/m3-metas/RepositorioDeLimites.js';
-import { criarRotasDeFoco, criarRotasDeMetas } from '../../src/m3-metas/rotas.js';
+import {
+  criarRotasDeFoco,
+  criarRotasDeMetas,
+  criarRotasDeStreak,
+} from '../../src/m3-metas/rotas.js';
 import { ServicoDeFoco } from '../../src/m3-metas/ServicoDeFoco.js';
 import { ServicoDeMetas } from '../../src/m3-metas/ServicoDeMetas.js';
+import { ServicoDeStreak } from '../../src/m3-metas/ServicoDeStreak.js';
 import { criarBancoDeTeste } from './banco.js';
 
 export function montarSistema(inicioIso: string) {
   const banco = criarBancoDeTeste();
   const relogio = new RelogioFalso(inicioIso);
   const barramento = new BarramentoDeEventos();
+  const agendador = new AgendadorDiario(relogio, barramento);
 
   // M1 (repositórios)
   const repositorioDeApps = new RepositorioDeApps(banco);
@@ -76,18 +84,33 @@ export function montarSistema(inicioIso: string) {
     }
   });
 
+  const servicoDeStreak = new ServicoDeStreak(
+    repositorioDeLimites,
+    new RepositorioDeDiasCumpridos(banco),
+    consultaDeUso,
+    relogio,
+    barramento,
+  );
+  barramento.assinar('DiaVirou', (evento) => {
+    if (evento instanceof DiaVirou) {
+      servicoDeStreak.aoVirarDia(evento);
+    }
+  });
+
   const app = criarApp([
     criarRotasDeUso(servicoDeUso),
     criarRotasDePerfis(servicoDePerfis),
     criarRotasDeTentativas(servicoDePausaConsciente),
     criarRotasDeMetas(servicoDeMetas),
     criarRotasDeFoco(servicoDeFoco),
+    criarRotasDeStreak(servicoDeStreak),
   ]);
 
   return {
     banco,
     relogio,
     barramento,
+    agendador,
     app,
     consultaDeUso,
     servicoDeUso,
@@ -95,5 +118,6 @@ export function montarSistema(inicioIso: string) {
     servicoDePausaConsciente,
     servicoDeMetas,
     servicoDeFoco,
+    servicoDeStreak,
   };
 }

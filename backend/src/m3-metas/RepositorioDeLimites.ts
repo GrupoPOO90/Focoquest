@@ -36,6 +36,14 @@ export class RepositorioDeLimites {
       : new LimiteDiario(linha.usuario_id, linha.app_id, linha.minutos);
   }
 
+  // Usuários com pelo menos uma meta: só eles podem cumprir um dia (D17).
+  usuariosComMeta(): number[] {
+    return this.banco
+      .prepare('SELECT DISTINCT usuario_id FROM limites_diarios ORDER BY usuario_id')
+      .pluck()
+      .all() as number[];
+  }
+
   // Cria a meta ou troca os minutos se ela já existir.
   definir(limite: LimiteDiario): void {
     try {

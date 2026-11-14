@@ -55,3 +55,9 @@
 | 2026-11-15 | P9 | A assinatura de `PausaIgnorada` fica no `main.ts`, chamando `servicoDeFoco.aoIgnorarPausa(evento)`. | O serviço não precisa conhecer o barramento para assinar; o `main.ts` liga tudo. |
 | 2026-11-15 | P9 | Novos códigos: `MODO_INVALIDO` (400) e `TRANSICAO_INVALIDA` (409). | Modo é entrada; transição inválida é conflito de estado. |
 | 2026-11-15 | P9 | `SessaoDeFoco` expõe o estado por `getEstado()` e os demais campos por `dados()`. | Mantém os atributos `private` sem uma lista de getters. |
+| 2026-11-15 | P10 | O `DiaVirou` não traz usuário, então o `ServicoDeStreak` avalia todos os usuários que têm metas (`usuariosComMeta`, lida da tabela do próprio M3). | Sem metas não há dia cumprido (D17), e o M3 não lê a tabela `usuarios` do M1. |
+| 2026-11-15 | P10 | O dia encerrado é avaliado com as metas atuais (não há histórico de metas). | A especificação não guarda histórico; trocar a meta no meio do dia vale para o fechamento. |
+| 2026-11-15 | P10 | `DiaCumprido` só é publicado quando o dia é gravado agora (`INSERT OR IGNORE` com `changes`). | Se o mesmo dia chegar duas vezes, o bônus de XP do M4 não dobra. |
+| 2026-11-15 | P10 | A streak do `DiaCumprido` é contada com "hoje" = `novoDia` do evento. | Ao pular vários dias de uma vez, cada evento leva a streak daquele momento (1, 2, 3...). |
+| 2026-11-15 | P10 | Situação de hoje tem também `NAO_CUMPRIDO` (algum app estourou) e `SEM_METAS`. | Com uma meta estourada, "EM_ANDAMENTO" enganaria a tela; sem metas o dia nunca conta. |
+| 2026-11-15 | P10 | `seedM3` passou a receber `agora` (como a `seedM1`). | Precisa do dia do seed para gravar os 3 dias anteriores. |

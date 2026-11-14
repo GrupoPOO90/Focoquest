@@ -9,7 +9,7 @@ const SEG_15_00 = '2026-11-16T18:00:00Z'; // fora dos perfis (nenhum perfil no b
 describe('RN09 — aceite: 30 min de YouTube', () => {
   it('depois de 30 minutos de YouTube no mesmo dia, abrir o YouTube → 423 META', async () => {
     const { banco, app, relogio } = montarSistema(SEG_15_00);
-    seedM3(banco);
+    seedM3(banco, relogio.agora());
 
     const aberto = await request(app).post('/api/apps/youtube/abrir');
     expect(aberto.status).toBe(200);
@@ -23,7 +23,7 @@ describe('RN09 — aceite: 30 min de YouTube', () => {
 
   it('com o app ainda aberto, a sessão em andamento já conta para a meta', async () => {
     const { banco, app, relogio } = montarSistema(SEG_15_00);
-    seedM3(banco);
+    seedM3(banco, relogio.agora());
     await request(app).post('/api/apps/tiktok/abrir');
     relogio.avancarMinutos(20);
     const apps = await request(app).get('/api/apps');

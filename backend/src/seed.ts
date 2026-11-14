@@ -1,12 +1,13 @@
 // Dados iniciais: uma função por módulo, chamadas em ordem.
 import { Banco } from './comum/banco.js';
+import { diaLocal, somarDias } from './comum/datas.js';
 
 // Roda todos os seeds numa transação só. "agora" vem do relógio de quem chamou.
 export function rodarSeed(banco: Banco, agora: Date): void {
   const rodar = banco.transaction(() => {
     seedM1(banco, agora);
     seedM2(banco);
-    seedM3(banco);
+    seedM3(banco, agora);
     seedM4(banco);
     seedM5(banco);
   });
@@ -69,8 +70,8 @@ export function seedM2(banco: Banco): void {
   }
 }
 
-// M3 (Vitória): metas diárias de Instagram, YouTube e TikTok.
-export function seedM3(banco: Banco): void {
+// M3 (Vitória): metas diárias de Instagram, YouTube e TikTok e uma streak de 3 dias.
+export function seedM3(banco: Banco, agora: Date): void {
   const metas = [
     ['instagram', 30],
     ['youtube', 30],
@@ -81,6 +82,15 @@ export function seedM3(banco: Banco): void {
   );
   for (const meta of metas) {
     inserir.run(meta[0], meta[1]);
+  }
+
+  // RN10: os 3 dias anteriores ao dia do seed já cumpridos (a demo começa com streak 3).
+  const hoje = diaLocal(agora);
+  const inserirDia = banco.prepare(
+    'INSERT OR IGNORE INTO dias_cumpridos (usuario_id, dia) VALUES (1, ?)',
+  );
+  for (let n = 1; n <= 3; n++) {
+    inserirDia.run(somarDias(hoje, -n));
   }
 }
 

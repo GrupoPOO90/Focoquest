@@ -4,7 +4,7 @@
 import { Router } from 'express';
 import { criarApp } from './app.js';
 import { abrirBanco, CAMINHO_PADRAO } from './comum/banco.js';
-import { BarramentoDeEventos, PausaIgnorada } from './comum/eventos.js';
+import { BarramentoDeEventos, DiaVirou, PausaIgnorada } from './comum/eventos.js';
 import { Relogio } from './comum/interfaces.js';
 import { RelogioAcelerado, RelogioSistema } from './comum/relogio.js';
 import { criarRotasDemo } from './comum/rotasDemo.js';
@@ -25,11 +25,13 @@ import { ServicoDePausaConsciente } from './m2-bloqueio/ServicoDePausaConsciente
 import { ServicoDePerfis } from './m2-bloqueio/ServicoDePerfis.js';
 import { BloqueioPorFoco } from './m3-metas/BloqueioPorFoco.js';
 import { BloqueioPorLimite } from './m3-metas/BloqueioPorLimite.js';
+import { RepositorioDeDiasCumpridos } from './m3-metas/RepositorioDeDiasCumpridos.js';
 import { RepositorioDeFoco } from './m3-metas/RepositorioDeFoco.js';
 import { RepositorioDeLimites } from './m3-metas/RepositorioDeLimites.js';
-import { criarRotasDeFoco, criarRotasDeMetas } from './m3-metas/rotas.js';
+import { criarRotasDeFoco, criarRotasDeMetas, criarRotasDeStreak } from './m3-metas/rotas.js';
 import { ServicoDeFoco } from './m3-metas/ServicoDeFoco.js';
 import { ServicoDeMetas } from './m3-metas/ServicoDeMetas.js';
+import { ServicoDeStreak } from './m3-metas/ServicoDeStreak.js';
 
 // ---------- Configuração (variáveis de ambiente) ----------
 const porta = Number(process.env.PORT ?? 3333);
@@ -107,7 +109,20 @@ barramento.assinar('PausaIgnorada', (evento) => {
   }
 });
 rotas.push(criarRotasDeFoco(servicoDeFoco));
-// (P10 streak)
+// RN10: a cada virada do dia, fecha o dia que terminou e publica DiaCumprido.
+const servicoDeStreak = new ServicoDeStreak(
+  repositorioDeLimites,
+  new RepositorioDeDiasCumpridos(banco),
+  consultaDeUso,
+  relogio,
+  barramento,
+);
+barramento.assinar('DiaVirou', (evento) => {
+  if (evento instanceof DiaVirou) {
+    servicoDeStreak.aoVirarDia(evento);
+  }
+});
+rotas.push(criarRotasDeStreak(servicoDeStreak));
 
 // ---------- M4 — RPG: personagem, recompensas e loja ----------
 // (P13 e P14)
