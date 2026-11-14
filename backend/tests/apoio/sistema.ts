@@ -1,0 +1,84 @@
+// Apoio aos testes: liga os módulos do mesmo jeito que o main.ts, com banco em memória e relógio falso.
+// Os testes de ponta a ponta usam isto para conferir o sistema inteiro pela API.
+import { criarApp } from '../../src/app.js';
+import { BarramentoDeEventos } from '../../src/comum/eventos.js';
+import { RelogioFalso } from '../../src/comum/relogio.js';
+import { ConsultaDeUsoPorSessoes } from '../../src/m1-uso/ConsultaDeUsoPorSessoes.js';
+import { RepositorioDeApps } from '../../src/m1-uso/RepositorioDeApps.js';
+import { RepositorioDeSessoesDeUso } from '../../src/m1-uso/RepositorioDeSessoesDeUso.js';
+import { criarRotasDeUso } from '../../src/m1-uso/rotas.js';
+import { ServicoDeUsoDeApps } from '../../src/m1-uso/ServicoDeUsoDeApps.js';
+import { BloqueadorComposto } from '../../src/m2-bloqueio/BloqueadorComposto.js';
+import { BloqueioComLiberacao } from '../../src/m2-bloqueio/BloqueioComLiberacao.js';
+import { BloqueioPorAgenda } from '../../src/m2-bloqueio/BloqueioPorAgenda.js';
+import { PausaConsciente } from '../../src/m2-bloqueio/PoliticaDeDesbloqueio.js';
+import { RepositorioDePerfis } from '../../src/m2-bloqueio/RepositorioDePerfis.js';
+import { RepositorioDeTentativas } from '../../src/m2-bloqueio/RepositorioDeTentativas.js';
+import { criarRotasDePerfis, criarRotasDeTentativas } from '../../src/m2-bloqueio/rotas.js';
+import { ServicoDePausaConsciente } from '../../src/m2-bloqueio/ServicoDePausaConsciente.js';
+import { ServicoDePerfis } from '../../src/m2-bloqueio/ServicoDePerfis.js';
+import { BloqueioPorLimite } from '../../src/m3-metas/BloqueioPorLimite.js';
+import { RepositorioDeLimites } from '../../src/m3-metas/RepositorioDeLimites.js';
+import { criarRotasDeMetas } from '../../src/m3-metas/rotas.js';
+import { ServicoDeMetas } from '../../src/m3-metas/ServicoDeMetas.js';
+import { criarBancoDeTeste } from './banco.js';
+
+export function montarSistema(inicioIso: string) {
+  const banco = criarBancoDeTeste();
+  const relogio = new RelogioFalso(inicioIso);
+  const barramento = new BarramentoDeEventos();
+
+  // M1 (repositórios)
+  const repositorioDeApps = new RepositorioDeApps(banco);
+  const repositorioDeSessoesDeUso = new RepositorioDeSessoesDeUso(banco);
+  const consultaDeUso = new ConsultaDeUsoPorSessoes(repositorioDeSessoesDeUso, relogio);
+
+  // M2
+  const repositorioDePerfis = new RepositorioDePerfis(banco);
+  const bloqueadorComposto = new BloqueadorComposto(
+    [new BloqueioPorAgenda(repositorioDePerfis)],
+    ['telefone', 'mensagens'],
+  );
+  const servicoDePerfis = new ServicoDePerfis(repositorioDePerfis, relogio);
+  const repositorioDeTentativas = new RepositorioDeTentativas(banco);
+  const servicoDePausaConsciente = new ServicoDePausaConsciente(
+    repositorioDeTentativas,
+    relogio,
+    barramento,
+    new PausaConsciente(),
+  );
+  const bloqueador = new BloqueioComLiberacao(bloqueadorComposto, repositorioDeTentativas);
+
+  // M1 (serviço de uso)
+  const servicoDeUso = new ServicoDeUsoDeApps(
+    repositorioDeApps,
+    repositorioDeSessoesDeUso,
+    relogio,
+    bloqueador,
+    servicoDePausaConsciente,
+  );
+
+  // M3
+  const repositorioDeLimites = new RepositorioDeLimites(banco);
+  bloqueadorComposto.adicionar(new BloqueioPorLimite(repositorioDeLimites, consultaDeUso));
+  const servicoDeMetas = new ServicoDeMetas(repositorioDeLimites, consultaDeUso, relogio);
+
+  const app = criarApp([
+    criarRotasDeUso(servicoDeUso),
+    criarRotasDePerfis(servicoDePerfis),
+    criarRotasDeTentativas(servicoDePausaConsciente),
+    criarRotasDeMetas(servicoDeMetas),
+  ]);
+
+  return {
+    banco,
+    relogio,
+    barramento,
+    app,
+    consultaDeUso,
+    servicoDeUso,
+    servicoDePerfis,
+    servicoDePausaConsciente,
+    servicoDeMetas,
+  };
+}

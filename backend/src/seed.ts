@@ -69,9 +69,19 @@ export function seedM2(banco: Banco): void {
   }
 }
 
-// M3 (Vitória): será preenchida no P18 (dados de demonstração).
+// M3 (Vitória): metas diárias de Instagram, YouTube e TikTok.
 export function seedM3(banco: Banco): void {
-  void banco;
+  const metas = [
+    ['instagram', 30],
+    ['youtube', 30],
+    ['tiktok', 20],
+  ];
+  const inserir = banco.prepare(
+    'INSERT OR IGNORE INTO limites_diarios (usuario_id, app_id, minutos) VALUES (1, ?, ?)',
+  );
+  for (const meta of metas) {
+    inserir.run(meta[0], meta[1]);
+  }
 }
 
 // M4 (RPG): o catálogo da loja será criado no P14; o personagem, no P13.

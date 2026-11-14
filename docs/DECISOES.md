@@ -42,3 +42,9 @@
 | 2026-11-15 | P7 | `TENTATIVA_JA_USADA` → 409. | Conflito de estado: a tentativa já foi usada. |
 | 2026-11-15 | P7 | A liberação de 5 min vale para o app em qualquer motivo de bloqueio (inclusive FOCO). | RN08 não distingue motivos; a RN12 cuida de interromper o foco pelo evento `PausaIgnorada`. |
 | 2026-11-15 | P7 | O 423 continua sem o campo `ate`. | A especificação pede só `{ motivo, tentativaId }`; `GET /apps` já mostra a situação. |
+| 2026-11-15 | P8 | `BloqueioPorLimite` entra no composto com `bloqueadorComposto.adicionar(...)` na seção do M3 do `main.ts`. | O composto já existe quando o M3 é montado; o M2 não muda. |
+| 2026-11-15 | P8 | Status calculado com os minutos exatos; na resposta, `minutosUsados` arredonda para baixo e `minutosRestantes` para cima (inteiros). | Evita números como 24,0003 na tela sem contradizer o status (29,9 → 29 usados, 1 restante, AVISO). |
+| 2026-11-15 | P8 | "Passou de 80%" nos avisos inclui `AVISO` e `ESTOURADO`. | Quem pulou direto para 100% (ex.: app aberto por muito tempo) também precisa do aviso. |
+| 2026-11-15 | P8 | O Map de avisos guarda só o dia atual (esquece os anteriores). | Não cresce sem limite; um reinício do servidor pode repetir um aviso, o que não faz mal. |
+| 2026-11-15 | P8 | `PUT /limites/:appId` com app inexistente → 404; `DELETE` de meta inexistente → 404. | O recurso (app ou meta) não existe; mesmo padrão dos perfis. |
+| 2026-11-15 | P8 | Criado `tests/apoio/sistema.ts`, que liga os módulos como o `main.ts`. | Os testes de ponta a ponta deste e dos próximos prompts usam a mesma montagem. |

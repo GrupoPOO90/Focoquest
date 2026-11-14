@@ -23,6 +23,10 @@ import { RepositorioDePerfis } from './m2-bloqueio/RepositorioDePerfis.js';
 import { criarRotasDePerfis, criarRotasDeTentativas } from './m2-bloqueio/rotas.js';
 import { ServicoDePausaConsciente } from './m2-bloqueio/ServicoDePausaConsciente.js';
 import { ServicoDePerfis } from './m2-bloqueio/ServicoDePerfis.js';
+import { BloqueioPorLimite } from './m3-metas/BloqueioPorLimite.js';
+import { RepositorioDeLimites } from './m3-metas/RepositorioDeLimites.js';
+import { criarRotasDeMetas } from './m3-metas/rotas.js';
+import { ServicoDeMetas } from './m3-metas/ServicoDeMetas.js';
 
 // ---------- Configuração (variáveis de ambiente) ----------
 const porta = Number(process.env.PORT ?? 3333);
@@ -40,9 +44,8 @@ const rotas: Router[] = [];
 // ---------- M1 — Lucas: repositórios de apps e de uso ----------
 const repositorioDeApps = new RepositorioDeApps(banco);
 const repositorioDeSessoesDeUso = new RepositorioDeSessoesDeUso(banco);
-// ConsultaDeUso: o M3 (P8) vai recebê-la para calcular a meta diária.
+// ConsultaDeUso: o M3 recebe pela interface para calcular a meta diária.
 const consultaDeUso = new ConsultaDeUsoPorSessoes(repositorioDeSessoesDeUso, relogio);
-void consultaDeUso;
 
 // ---------- M2 — Rafael: perfis de bloqueio e pausa consciente ----------
 const repositorioDePerfis = new RepositorioDePerfis(banco);
@@ -81,7 +84,12 @@ rotas.push(criarRotasDeUso(servicoDeUso));
 // (P11 e P12 criam aqui estatísticas e alarmes)
 
 // ---------- M3 — Vitória: metas diárias, tempo de foco e streak ----------
-// (P8, P9 e P10)
+const repositorioDeLimites = new RepositorioDeLimites(banco);
+// RN07/RN09: a meta entra no composto do M2 como mais um Bloqueador.
+bloqueadorComposto.adicionar(new BloqueioPorLimite(repositorioDeLimites, consultaDeUso));
+const servicoDeMetas = new ServicoDeMetas(repositorioDeLimites, consultaDeUso, relogio);
+rotas.push(criarRotasDeMetas(servicoDeMetas));
+// (P9 foco e P10 streak)
 
 // ---------- M4 — RPG: personagem, recompensas e loja ----------
 // (P13 e P14)
