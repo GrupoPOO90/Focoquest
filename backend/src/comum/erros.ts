@@ -24,6 +24,7 @@ const STATUS_POR_CODIGO: Record<string, number> = {
   ENTRADA_INVALIDA: 400,
   HORARIO_INVALIDO: 400,
   DURACAO_INVALIDA: 400,
+  MODO_INVALIDO: 400,
   // 401: sem login ou login errado (login é opcional)
   CREDENCIAIS_INVALIDAS: 401,
   // 404: não encontrado
@@ -35,6 +36,7 @@ const STATUS_POR_CODIGO: Record<string, number> = {
   SESSAO_JA_FECHADA: 409,
   PERFIL_INATIVO_AGORA: 409,
   TENTATIVA_JA_USADA: 409,
+  TRANSICAO_INVALIDA: 409,
   // 422: regra de negócio violada
   LIMITE_DE_PAUSAS: 422,
   PAUSA_INCOMPLETA: 422,

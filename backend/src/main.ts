@@ -4,7 +4,7 @@
 import { Router } from 'express';
 import { criarApp } from './app.js';
 import { abrirBanco, CAMINHO_PADRAO } from './comum/banco.js';
-import { BarramentoDeEventos } from './comum/eventos.js';
+import { BarramentoDeEventos, PausaIgnorada } from './comum/eventos.js';
 import { Relogio } from './comum/interfaces.js';
 import { RelogioAcelerado, RelogioSistema } from './comum/relogio.js';
 import { criarRotasDemo } from './comum/rotasDemo.js';
@@ -23,9 +23,12 @@ import { RepositorioDePerfis } from './m2-bloqueio/RepositorioDePerfis.js';
 import { criarRotasDePerfis, criarRotasDeTentativas } from './m2-bloqueio/rotas.js';
 import { ServicoDePausaConsciente } from './m2-bloqueio/ServicoDePausaConsciente.js';
 import { ServicoDePerfis } from './m2-bloqueio/ServicoDePerfis.js';
+import { BloqueioPorFoco } from './m3-metas/BloqueioPorFoco.js';
 import { BloqueioPorLimite } from './m3-metas/BloqueioPorLimite.js';
+import { RepositorioDeFoco } from './m3-metas/RepositorioDeFoco.js';
 import { RepositorioDeLimites } from './m3-metas/RepositorioDeLimites.js';
-import { criarRotasDeMetas } from './m3-metas/rotas.js';
+import { criarRotasDeFoco, criarRotasDeMetas } from './m3-metas/rotas.js';
+import { ServicoDeFoco } from './m3-metas/ServicoDeFoco.js';
 import { ServicoDeMetas } from './m3-metas/ServicoDeMetas.js';
 
 // ---------- Configuração (variáveis de ambiente) ----------
@@ -54,7 +57,7 @@ const appsEssenciais = repositorioDeApps
   .listar()
   .filter((app) => app.ehEssencial())
   .map((app) => app.id);
-// Os próximos prompts acrescentam regras com bloqueadorComposto.adicionar(...) (P8 meta, P9 foco).
+// O M3 acrescenta as regras de meta e de foco com bloqueadorComposto.adicionar(...).
 const bloqueadorComposto = new BloqueadorComposto(
   [new BloqueioPorAgenda(repositorioDePerfis)],
   appsEssenciais,
@@ -89,7 +92,22 @@ const repositorioDeLimites = new RepositorioDeLimites(banco);
 bloqueadorComposto.adicionar(new BloqueioPorLimite(repositorioDeLimites, consultaDeUso));
 const servicoDeMetas = new ServicoDeMetas(repositorioDeLimites, consultaDeUso, relogio);
 rotas.push(criarRotasDeMetas(servicoDeMetas));
-// (P9 foco e P10 streak)
+// RN11: durante o FOCO, os apps de distração ficam bloqueados.
+const repositorioDeFoco = new RepositorioDeFoco(banco);
+const appsDeDistracao = repositorioDeApps
+  .listar()
+  .filter((app) => app.categoria === 'DISTRACAO')
+  .map((app) => app.id);
+bloqueadorComposto.adicionar(new BloqueioPorFoco(repositorioDeFoco, appsDeDistracao));
+const servicoDeFoco = new ServicoDeFoco(repositorioDeFoco, relogio, barramento);
+// RN12: pausa consciente ignorada durante o FOCO interrompe a sessão.
+barramento.assinar('PausaIgnorada', (evento) => {
+  if (evento instanceof PausaIgnorada) {
+    servicoDeFoco.aoIgnorarPausa(evento);
+  }
+});
+rotas.push(criarRotasDeFoco(servicoDeFoco));
+// (P10 streak)
 
 // ---------- M4 — RPG: personagem, recompensas e loja ----------
 // (P13 e P14)

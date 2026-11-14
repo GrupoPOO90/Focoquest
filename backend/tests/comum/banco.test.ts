@@ -6,7 +6,7 @@ import { criarBancoDeTeste } from '../apoio/banco.js';
 const AGORA = '2026-11-15T12:00:00.000Z';
 
 describe('Banco — migrations', () => {
-  it('aplica as 5 migrations uma vez só, mesmo rodando de novo', () => {
+  it('aplica as migrations uma vez só, mesmo rodando de novo', () => {
     const banco = criarBancoDeTeste();
     aplicarMigrations(banco);
     aplicarMigrations(banco);
@@ -15,6 +15,7 @@ describe('Banco — migrations', () => {
       '001_base.sql',
       '010_bloqueio.sql',
       '020_metas.sql',
+      '021_foco_inicio_da_pausa.sql',
       '030_personagem.sql',
       '040_missoes.sql',
     ]);

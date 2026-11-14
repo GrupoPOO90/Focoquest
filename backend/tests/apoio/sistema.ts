@@ -1,7 +1,7 @@
 // Apoio aos testes: liga os módulos do mesmo jeito que o main.ts, com banco em memória e relógio falso.
 // Os testes de ponta a ponta usam isto para conferir o sistema inteiro pela API.
 import { criarApp } from '../../src/app.js';
-import { BarramentoDeEventos } from '../../src/comum/eventos.js';
+import { BarramentoDeEventos, PausaIgnorada } from '../../src/comum/eventos.js';
 import { RelogioFalso } from '../../src/comum/relogio.js';
 import { ConsultaDeUsoPorSessoes } from '../../src/m1-uso/ConsultaDeUsoPorSessoes.js';
 import { RepositorioDeApps } from '../../src/m1-uso/RepositorioDeApps.js';
@@ -17,9 +17,12 @@ import { RepositorioDeTentativas } from '../../src/m2-bloqueio/RepositorioDeTent
 import { criarRotasDePerfis, criarRotasDeTentativas } from '../../src/m2-bloqueio/rotas.js';
 import { ServicoDePausaConsciente } from '../../src/m2-bloqueio/ServicoDePausaConsciente.js';
 import { ServicoDePerfis } from '../../src/m2-bloqueio/ServicoDePerfis.js';
+import { BloqueioPorFoco } from '../../src/m3-metas/BloqueioPorFoco.js';
 import { BloqueioPorLimite } from '../../src/m3-metas/BloqueioPorLimite.js';
+import { RepositorioDeFoco } from '../../src/m3-metas/RepositorioDeFoco.js';
 import { RepositorioDeLimites } from '../../src/m3-metas/RepositorioDeLimites.js';
-import { criarRotasDeMetas } from '../../src/m3-metas/rotas.js';
+import { criarRotasDeFoco, criarRotasDeMetas } from '../../src/m3-metas/rotas.js';
+import { ServicoDeFoco } from '../../src/m3-metas/ServicoDeFoco.js';
 import { ServicoDeMetas } from '../../src/m3-metas/ServicoDeMetas.js';
 import { criarBancoDeTeste } from './banco.js';
 
@@ -62,12 +65,23 @@ export function montarSistema(inicioIso: string) {
   const repositorioDeLimites = new RepositorioDeLimites(banco);
   bloqueadorComposto.adicionar(new BloqueioPorLimite(repositorioDeLimites, consultaDeUso));
   const servicoDeMetas = new ServicoDeMetas(repositorioDeLimites, consultaDeUso, relogio);
+  const repositorioDeFoco = new RepositorioDeFoco(banco);
+  bloqueadorComposto.adicionar(
+    new BloqueioPorFoco(repositorioDeFoco, ['instagram', 'tiktok', 'youtube', 'x', 'jogo']),
+  );
+  const servicoDeFoco = new ServicoDeFoco(repositorioDeFoco, relogio, barramento);
+  barramento.assinar('PausaIgnorada', (evento) => {
+    if (evento instanceof PausaIgnorada) {
+      servicoDeFoco.aoIgnorarPausa(evento);
+    }
+  });
 
   const app = criarApp([
     criarRotasDeUso(servicoDeUso),
     criarRotasDePerfis(servicoDePerfis),
     criarRotasDeTentativas(servicoDePausaConsciente),
     criarRotasDeMetas(servicoDeMetas),
+    criarRotasDeFoco(servicoDeFoco),
   ]);
 
   return {
@@ -80,5 +94,6 @@ export function montarSistema(inicioIso: string) {
     servicoDePerfis,
     servicoDePausaConsciente,
     servicoDeMetas,
+    servicoDeFoco,
   };
 }

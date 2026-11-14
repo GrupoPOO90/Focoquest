@@ -48,3 +48,10 @@
 | 2026-11-15 | P8 | O Map de avisos guarda só o dia atual (esquece os anteriores). | Não cresce sem limite; um reinício do servidor pode repetir um aviso, o que não faz mal. |
 | 2026-11-15 | P8 | `PUT /limites/:appId` com app inexistente → 404; `DELETE` de meta inexistente → 404. | O recurso (app ou meta) não existe; mesmo padrão dos perfis. |
 | 2026-11-15 | P8 | Criado `tests/apoio/sistema.ts`, que liga os módulos como o `main.ts`. | Os testes de ponta a ponta deste e dos próximos prompts usam a mesma montagem. |
+| 2026-11-15 | P9 | Nova migration `021_foco_inicio_da_pausa.sql` acrescenta `pausa_inicio` em `sessoes_foco`. | O fim previsto da pausa depende de quando o bloco foi concluído (pode ser depois dos 25 min); a especificação não tinha onde guardar isso. Migration nova, sem editar a 020 (regra 10). |
+| 2026-11-15 | P9 | O bloco concluído conta exatamente os minutos do modo (25 ou 50), mesmo se concluído atrasado. | RN11/RN14: "+1 XP por minuto de foco concluído"; o atraso não é foco. |
+| 2026-11-15 | P9 | `BloqueioPorFoco` bloqueia só enquanto o instante for anterior ao fim previsto do bloco. | "Até o fim previsto"; evita deixar o usuário preso se ele esquecer de concluir. |
+| 2026-11-15 | P9 | `BloqueioPorFoco` recebe a lista de apps de distração pelo construtor; o `main.ts` monta com o catálogo do M1. | Mesmo motivo do P6: o M3 não importa `Aplicativo`. |
+| 2026-11-15 | P9 | A assinatura de `PausaIgnorada` fica no `main.ts`, chamando `servicoDeFoco.aoIgnorarPausa(evento)`. | O serviço não precisa conhecer o barramento para assinar; o `main.ts` liga tudo. |
+| 2026-11-15 | P9 | Novos códigos: `MODO_INVALIDO` (400) e `TRANSICAO_INVALIDA` (409). | Modo é entrada; transição inválida é conflito de estado. |
+| 2026-11-15 | P9 | `SessaoDeFoco` expõe o estado por `getEstado()` e os demais campos por `dados()`. | Mantém os atributos `private` sem uma lista de getters. |
