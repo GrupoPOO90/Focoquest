@@ -66,3 +66,8 @@
 | 2026-11-18 | P11 | Variação % arredondada para inteiro; semana anterior com 0 min → `null`. | RN03 ("sem base → —"); o frontend mostra "—". |
 | 2026-11-18 | P11 | `mediaDeFocoPorDia` usa os N dias completos antes de hoje. | Hoje ainda está em andamento e puxaria a média para baixo. |
 | 2026-11-18 | P11 | `/estatisticas/apps`: `semana` = de segunda até hoje; sem `periodo` = `hoje`; resposta é uma lista `{appId, nome, minutos}` (minutos para baixo). | Mais simples; segue o arredondamento já usado nas metas. |
+| 2026-11-18 | P12 | Faixa = hora cheia local do início da sessão; abrir várias vezes no mesmo dia e faixa conta um dia. A faixa das 00:00 sugere 23:55. | Critério da D23 ("4 de 7 dias"), contado por dias distintos. |
+| 2026-11-18 | P12 | Alarme criado depois do horário já toca no mesmo dia (na próxima consulta a `/alarmes/pendentes`). | "Uma vez por dia, a partir do horário" (D23), sem regra extra. |
+| 2026-11-18 | P12 | App essencial não recebe alarme: `POST /alarmes` responde 400 `ENTRADA_INVALIDA`. | RN07: essenciais nunca são restringidos; já ficam de fora das sugestões. |
+| 2026-11-18 | P12 | `Alarme` valida 'HH:MM' por conta própria, sem usar a `JanelaHorario` do M2. | Módulos não importam classes uns dos outros. |
+| 2026-11-18 | P12 | `GET /alarmes/pendentes` já grava o disparo; o frontend consulta de tempos em tempos e mostra o banner. | Sem push nem agendador extra; o "uma vez por dia" fica garantido no servidor. |

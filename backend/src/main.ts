@@ -11,11 +11,13 @@ import { criarRotasDemo } from './comum/rotasDemo.js';
 import { AgendadorDiario } from './m1-uso/AgendadorDiario.js';
 import { ConsultaDeUsoPorSessoes } from './m1-uso/ConsultaDeUsoPorSessoes.js';
 import { HistoricoPorConsultas } from './m1-uso/HistoricoPorConsultas.js';
+import { RepositorioDeAlarmes } from './m1-uso/RepositorioDeAlarmes.js';
 import { RepositorioDeHistorico } from './m1-uso/RepositorioDeHistorico.js';
+import { ServicoDeAlarmes } from './m1-uso/ServicoDeAlarmes.js';
 import { ServicoDeEstatisticas } from './m1-uso/ServicoDeEstatisticas.js';
 import { RepositorioDeApps } from './m1-uso/RepositorioDeApps.js';
 import { RepositorioDeSessoesDeUso } from './m1-uso/RepositorioDeSessoesDeUso.js';
-import { criarRotasDeEstatisticas, criarRotasDeUso } from './m1-uso/rotas.js';
+import { criarRotasDeAlarmes, criarRotasDeEstatisticas, criarRotasDeUso } from './m1-uso/rotas.js';
 import { ServicoDeUsoDeApps } from './m1-uso/ServicoDeUsoDeApps.js';
 import { BloqueadorComposto } from './m2-bloqueio/BloqueadorComposto.js';
 import { BloqueioComLiberacao } from './m2-bloqueio/BloqueioComLiberacao.js';
@@ -101,7 +103,14 @@ const servicoDeEstatisticas = new ServicoDeEstatisticas(
 rotas.push(criarRotasDeEstatisticas(servicoDeEstatisticas));
 const consultaDeHistorico = new HistoricoPorConsultas(repositorioDeHistorico, relogio);
 void consultaDeHistorico; // o M5 passa a usar no P15
-// (P12 cria aqui os alarmes)
+// RN04: alarmes nos horários de pico (o frontend consulta /alarmes/pendentes).
+const servicoDeAlarmes = new ServicoDeAlarmes(
+  new RepositorioDeAlarmes(banco),
+  repositorioDeSessoesDeUso,
+  repositorioDeApps,
+  relogio,
+);
+rotas.push(criarRotasDeAlarmes(servicoDeAlarmes));
 
 // ---------- M3 — Vitória: metas diárias, tempo de foco e streak ----------
 const repositorioDeLimites = new RepositorioDeLimites(banco);

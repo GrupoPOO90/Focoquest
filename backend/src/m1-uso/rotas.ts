@@ -1,6 +1,7 @@
-// M1 — RN02, RN03, RN07: rotas de apps, sessões de uso e estatísticas.
+// M1 — RN02, RN03, RN04, RN07: rotas de apps, sessões de uso, estatísticas e alarmes.
 import { Request, Response, Router } from 'express';
 import { ErroDeDominio } from '../comum/erros.js';
+import { MudancaDeAlarme, ServicoDeAlarmes } from './ServicoDeAlarmes.js';
 import { ServicoDeEstatisticas } from './ServicoDeEstatisticas.js';
 import { ServicoDeUsoDeApps } from './ServicoDeUsoDeApps.js';
 
@@ -17,11 +18,7 @@ export function criarRotasDeUso(servico: ServicoDeUsoDeApps): Router {
   });
 
   rotas.post('/usos/:id/fechar', (req: Request, res: Response) => {
-    const id = Number(req.params.id);
-    if (!Number.isInteger(id) || id <= 0) {
-      throw new ErroDeDominio('ENTRADA_INVALIDA', 'O id da sessão deve ser um número inteiro.');
-    }
-    servico.fechar(req.usuarioId, id);
+    servico.fechar(req.usuarioId, lerId(req.params.id));
     res.status(204).end();
   });
 
@@ -54,4 +51,68 @@ export function criarRotasDeEstatisticas(servico: ServicoDeEstatisticas): Router
   });
 
   return rotas;
+}
+
+// RN04, D23: alarmes de horário de pico.
+export function criarRotasDeAlarmes(servico: ServicoDeAlarmes): Router {
+  const rotas = Router();
+
+  rotas.get('/alarmes/sugestoes', (req: Request, res: Response) => {
+    res.json(servico.sugestoes(req.usuarioId));
+  });
+
+  rotas.get('/alarmes', (req: Request, res: Response) => {
+    res.json(servico.listar(req.usuarioId));
+  });
+
+  // O frontend consulta de tempos em tempos; cada alarme aparece uma vez por dia.
+  rotas.get('/alarmes/pendentes', (req: Request, res: Response) => {
+    res.json(servico.pendentes(req.usuarioId));
+  });
+
+  rotas.post('/alarmes', (req: Request, res: Response) => {
+    const appId: unknown = req.body?.appId;
+    const horario: unknown = req.body?.horario;
+    if (typeof appId !== 'string' || typeof horario !== 'string') {
+      throw new ErroDeDominio('ENTRADA_INVALIDA', "Informe appId e horario ('HH:MM').");
+    }
+    res.status(201).json(servico.criar(req.usuarioId, appId, horario));
+  });
+
+  rotas.patch('/alarmes/:id', (req: Request, res: Response) => {
+    res.json(servico.editar(req.usuarioId, lerId(req.params.id), lerMudanca(req.body)));
+  });
+
+  rotas.delete('/alarmes/:id', (req: Request, res: Response) => {
+    servico.remover(req.usuarioId, lerId(req.params.id));
+    res.status(204).end();
+  });
+
+  return rotas;
+}
+
+function lerId(texto: unknown): number {
+  const id = Number(texto);
+  if (!Number.isInteger(id) || id <= 0) {
+    throw new ErroDeDominio('ENTRADA_INVALIDA', 'O id deve ser um número inteiro.');
+  }
+  return id;
+}
+
+// PATCH aceita horario, ativo ou os dois.
+function lerMudanca(corpo: unknown): MudancaDeAlarme {
+  if (typeof corpo !== 'object' || corpo === null) {
+    throw new ErroDeDominio('ENTRADA_INVALIDA', 'Envie horario e/ou ativo em JSON.');
+  }
+  const { horario, ativo } = corpo as Record<string, unknown>;
+  if (horario === undefined && ativo === undefined) {
+    throw new ErroDeDominio('ENTRADA_INVALIDA', 'Envie horario e/ou ativo.');
+  }
+  if (horario !== undefined && typeof horario !== 'string') {
+    throw new ErroDeDominio('ENTRADA_INVALIDA', "horario deve ser 'HH:MM'.");
+  }
+  if (ativo !== undefined && typeof ativo !== 'boolean') {
+    throw new ErroDeDominio('ENTRADA_INVALIDA', 'ativo deve ser true ou false.');
+  }
+  return { horario, ativo };
 }

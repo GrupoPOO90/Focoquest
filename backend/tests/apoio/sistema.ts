@@ -6,11 +6,17 @@ import { AgendadorDiario } from '../../src/m1-uso/AgendadorDiario.js';
 import { RelogioFalso } from '../../src/comum/relogio.js';
 import { ConsultaDeUsoPorSessoes } from '../../src/m1-uso/ConsultaDeUsoPorSessoes.js';
 import { HistoricoPorConsultas } from '../../src/m1-uso/HistoricoPorConsultas.js';
+import { RepositorioDeAlarmes } from '../../src/m1-uso/RepositorioDeAlarmes.js';
 import { RepositorioDeHistorico } from '../../src/m1-uso/RepositorioDeHistorico.js';
+import { ServicoDeAlarmes } from '../../src/m1-uso/ServicoDeAlarmes.js';
 import { ServicoDeEstatisticas } from '../../src/m1-uso/ServicoDeEstatisticas.js';
 import { RepositorioDeApps } from '../../src/m1-uso/RepositorioDeApps.js';
 import { RepositorioDeSessoesDeUso } from '../../src/m1-uso/RepositorioDeSessoesDeUso.js';
-import { criarRotasDeEstatisticas, criarRotasDeUso } from '../../src/m1-uso/rotas.js';
+import {
+  criarRotasDeAlarmes,
+  criarRotasDeEstatisticas,
+  criarRotasDeUso,
+} from '../../src/m1-uso/rotas.js';
 import { ServicoDeUsoDeApps } from '../../src/m1-uso/ServicoDeUsoDeApps.js';
 import { BloqueadorComposto } from '../../src/m2-bloqueio/BloqueadorComposto.js';
 import { BloqueioComLiberacao } from '../../src/m2-bloqueio/BloqueioComLiberacao.js';
@@ -80,6 +86,12 @@ export function montarSistema(inicioIso: string) {
     relogio,
   );
   const consultaDeHistorico = new HistoricoPorConsultas(repositorioDeHistorico, relogio);
+  const servicoDeAlarmes = new ServicoDeAlarmes(
+    new RepositorioDeAlarmes(banco),
+    repositorioDeSessoesDeUso,
+    repositorioDeApps,
+    relogio,
+  );
 
   // M3
   const repositorioDeLimites = new RepositorioDeLimites(banco);
@@ -112,6 +124,7 @@ export function montarSistema(inicioIso: string) {
   const app = criarApp([
     criarRotasDeUso(servicoDeUso),
     criarRotasDeEstatisticas(servicoDeEstatisticas),
+    criarRotasDeAlarmes(servicoDeAlarmes),
     criarRotasDePerfis(servicoDePerfis),
     criarRotasDeTentativas(servicoDePausaConsciente),
     criarRotasDeMetas(servicoDeMetas),
@@ -129,6 +142,7 @@ export function montarSistema(inicioIso: string) {
     servicoDeUso,
     servicoDeEstatisticas,
     consultaDeHistorico,
+    servicoDeAlarmes,
     servicoDePerfis,
     servicoDePausaConsciente,
     servicoDeMetas,
