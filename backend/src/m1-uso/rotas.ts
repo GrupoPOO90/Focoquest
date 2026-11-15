@@ -1,6 +1,7 @@
-// M1 — RN02, RN07: rotas de apps e sessões de uso.
+// M1 — RN02, RN03, RN07: rotas de apps, sessões de uso e estatísticas.
 import { Request, Response, Router } from 'express';
 import { ErroDeDominio } from '../comum/erros.js';
+import { ServicoDeEstatisticas } from './ServicoDeEstatisticas.js';
 import { ServicoDeUsoDeApps } from './ServicoDeUsoDeApps.js';
 
 export function criarRotasDeUso(servico: ServicoDeUsoDeApps): Router {
@@ -22,6 +23,34 @@ export function criarRotasDeUso(servico: ServicoDeUsoDeApps): Router {
     }
     servico.fechar(req.usuarioId, id);
     res.status(204).end();
+  });
+
+  return rotas;
+}
+
+export function criarRotasDeEstatisticas(servico: ServicoDeEstatisticas): Router {
+  const rotas = Router();
+
+  // RN03: GET /estatisticas/semana?semanasAtras=0 (0 = semana atual).
+  rotas.get('/estatisticas/semana', (req: Request, res: Response) => {
+    const texto = req.query.semanasAtras;
+    const semanasAtras = texto === undefined ? 0 : Number(texto);
+    if (!Number.isInteger(semanasAtras) || semanasAtras < 0) {
+      throw new ErroDeDominio(
+        'ENTRADA_INVALIDA',
+        'semanasAtras deve ser um inteiro a partir de 0.',
+      );
+    }
+    res.json(servico.semana(req.usuarioId, semanasAtras));
+  });
+
+  // RN03: GET /estatisticas/apps?periodo=hoje|semana (padrão: hoje).
+  rotas.get('/estatisticas/apps', (req: Request, res: Response) => {
+    const periodo = req.query.periodo ?? 'hoje';
+    if (periodo !== 'hoje' && periodo !== 'semana') {
+      throw new ErroDeDominio('ENTRADA_INVALIDA', "periodo deve ser 'hoje' ou 'semana'.");
+    }
+    res.json(servico.usoPorApp(req.usuarioId, periodo));
   });
 
   return rotas;

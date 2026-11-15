@@ -60,6 +60,18 @@ export class RepositorioDeSessoesDeUso {
     return linhas.map((linha) => this.paraObjeto(linha));
   }
 
+  // RN03: todas as sessões do usuário que tocam o intervalo [de, ate), de qualquer app.
+  listarDoUsuarioNoPeriodo(usuarioId: number, de: Date, ate: Date): SessaoDeUso[] {
+    const linhas = this.banco
+      .prepare(
+        `SELECT ${COLUNAS} FROM sessoes_uso
+         WHERE usuario_id = ? AND inicio < ? AND (fim IS NULL OR fim > ?)
+         ORDER BY inicio`,
+      )
+      .all(usuarioId, ate.toISOString(), de.toISOString()) as LinhaDeSessao[];
+    return linhas.map((linha) => this.paraObjeto(linha));
+  }
+
   private paraObjeto(linha: LinhaDeSessao): SessaoDeUso {
     const fim = linha.fim === null ? null : new Date(linha.fim);
     return new SessaoDeUso(linha.id, linha.usuario_id, linha.app_id, new Date(linha.inicio), fim);

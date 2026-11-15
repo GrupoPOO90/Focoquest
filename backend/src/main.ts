@@ -10,9 +10,12 @@ import { RelogioAcelerado, RelogioSistema } from './comum/relogio.js';
 import { criarRotasDemo } from './comum/rotasDemo.js';
 import { AgendadorDiario } from './m1-uso/AgendadorDiario.js';
 import { ConsultaDeUsoPorSessoes } from './m1-uso/ConsultaDeUsoPorSessoes.js';
+import { HistoricoPorConsultas } from './m1-uso/HistoricoPorConsultas.js';
+import { RepositorioDeHistorico } from './m1-uso/RepositorioDeHistorico.js';
+import { ServicoDeEstatisticas } from './m1-uso/ServicoDeEstatisticas.js';
 import { RepositorioDeApps } from './m1-uso/RepositorioDeApps.js';
 import { RepositorioDeSessoesDeUso } from './m1-uso/RepositorioDeSessoesDeUso.js';
-import { criarRotasDeUso } from './m1-uso/rotas.js';
+import { criarRotasDeEstatisticas, criarRotasDeUso } from './m1-uso/rotas.js';
 import { ServicoDeUsoDeApps } from './m1-uso/ServicoDeUsoDeApps.js';
 import { BloqueadorComposto } from './m2-bloqueio/BloqueadorComposto.js';
 import { BloqueioComLiberacao } from './m2-bloqueio/BloqueioComLiberacao.js';
@@ -86,7 +89,19 @@ const servicoDeUso = new ServicoDeUsoDeApps(
   servicoDePausaConsciente,
 );
 rotas.push(criarRotasDeUso(servicoDeUso));
-// (P11 e P12 criam aqui estatísticas e alarmes)
+
+// RN03: estatísticas; a ConsultaDeHistorico fica pronta para o M5 (P15).
+const repositorioDeHistorico = new RepositorioDeHistorico(banco);
+const servicoDeEstatisticas = new ServicoDeEstatisticas(
+  repositorioDeHistorico,
+  repositorioDeSessoesDeUso,
+  repositorioDeApps,
+  relogio,
+);
+rotas.push(criarRotasDeEstatisticas(servicoDeEstatisticas));
+const consultaDeHistorico = new HistoricoPorConsultas(repositorioDeHistorico, relogio);
+void consultaDeHistorico; // o M5 passa a usar no P15
+// (P12 cria aqui os alarmes)
 
 // ---------- M3 — Vitória: metas diárias, tempo de foco e streak ----------
 const repositorioDeLimites = new RepositorioDeLimites(banco);

@@ -61,3 +61,8 @@
 | 2026-11-15 | P10 | A streak do `DiaCumprido` é contada com "hoje" = `novoDia` do evento. | Ao pular vários dias de uma vez, cada evento leva a streak daquele momento (1, 2, 3...). |
 | 2026-11-15 | P10 | Situação de hoje tem também `NAO_CUMPRIDO` (algum app estourou) e `SEM_METAS`. | Com uma meta estourada, "EM_ANDAMENTO" enganaria a tela; sem metas o dia nunca conta. |
 | 2026-11-15 | P10 | `seedM3` passou a receber `agora` (como a `seedM1`). | Precisa do dia do seed para gravar os 3 dias anteriores. |
+| 2026-11-18 | P11 | O M1 lê `sessoes_foco` (M3) e `tentativas_bloqueadas` (M2) só com SELECT, no `RepositorioDeHistorico`. | A especificação põe a `ConsultaDeHistorico` e as estatísticas no M1 com "consultas SQL"; nenhuma classe de outro módulo é importada. |
+| 2026-11-18 | P11 | O bloco de foco conta no dia local em que foi concluído (`pausa_inicio`), inteiro, e já durante a pausa. | É o mesmo instante do `FocoConcluido`; sessão interrompida tem `minutos_foco = 0` e fica de fora. |
+| 2026-11-18 | P11 | Variação % arredondada para inteiro; semana anterior com 0 min → `null`. | RN03 ("sem base → —"); o frontend mostra "—". |
+| 2026-11-18 | P11 | `mediaDeFocoPorDia` usa os N dias completos antes de hoje. | Hoje ainda está em andamento e puxaria a média para baixo. |
+| 2026-11-18 | P11 | `/estatisticas/apps`: `semana` = de segunda até hoje; sem `periodo` = `hoje`; resposta é uma lista `{appId, nome, minutos}` (minutos para baixo). | Mais simples; segue o arredondamento já usado nas metas. |
