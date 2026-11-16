@@ -54,9 +54,14 @@ import { RepositorioDePersonagens } from '../../src/m4-personagem/RepositorioDeP
 import { criarRotasDeLoja, criarRotasDePersonagem } from '../../src/m4-personagem/rotas.js';
 import { ServicoDePersonagem } from '../../src/m4-personagem/ServicoDePersonagem.js';
 import { SistemaDeRecompensa } from '../../src/m4-personagem/SistemaDeRecompensa.js';
+import { DificuldadeAdaptativa } from '../../src/m5-missoes/CalculadoraDeDificuldade.js';
+import { RepositorioDeMissoes } from '../../src/m5-missoes/RepositorioDeMissoes.js';
+import { criarRotasDeMissoes } from '../../src/m5-missoes/rotas.js';
+import { ServicoDeMissoes } from '../../src/m5-missoes/ServicoDeMissoes.js';
 import { criarBancoDeTeste } from './banco.js';
 
-export function montarSistema(inicioIso: string) {
+// aleatorio: função de sorteio das missões; 0 sempre escolhe o primeiro modelo da lista.
+export function montarSistema(inicioIso: string, aleatorio: () => number = () => 0) {
   const banco = criarBancoDeTeste();
   const relogio = new RelogioFalso(inicioIso);
   const barramento = new BarramentoDeEventos();
@@ -161,6 +166,26 @@ export function montarSistema(inicioIso: string) {
     repositorioDePersonagens,
   );
 
+  // M5
+  // RN18, RN19: assinado DEPOIS do streak (M3). Na virada, o DiaCumprido do dia que fechou
+  // chega antes de as missões vencerem, e ainda conta para elas.
+  const servicoDeMissoes = new ServicoDeMissoes(
+    new RepositorioDeMissoes(banco),
+    consultaDeHistorico,
+    new DificuldadeAdaptativa(),
+    relogio,
+    barramento,
+    aleatorio,
+  );
+  barramento.assinar('DiaVirou', (evento) => {
+    if (evento instanceof DiaVirou) {
+      servicoDeMissoes.aoVirarDia(evento);
+    }
+  });
+  barramento.assinar('FocoConcluido', (evento) => servicoDeMissoes.aoReceber(evento));
+  barramento.assinar('DiaCumprido', (evento) => servicoDeMissoes.aoReceber(evento));
+  barramento.assinar('PausaIgnorada', (evento) => servicoDeMissoes.aoReceber(evento));
+
   const app = criarApp([
     criarRotasDeUso(servicoDeUso),
     criarRotasDeEstatisticas(servicoDeEstatisticas),
@@ -172,6 +197,7 @@ export function montarSistema(inicioIso: string) {
     criarRotasDeStreak(servicoDeStreak),
     criarRotasDePersonagem(servicoDePersonagem),
     criarRotasDeLoja(servicoDeLoja),
+    criarRotasDeMissoes(servicoDeMissoes),
   ]);
 
   return {
@@ -193,5 +219,6 @@ export function montarSistema(inicioIso: string) {
     repositorioDePersonagens,
     servicoDePersonagem,
     servicoDeLoja,
+    servicoDeMissoes,
   };
 }

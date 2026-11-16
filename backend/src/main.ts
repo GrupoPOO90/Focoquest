@@ -51,6 +51,10 @@ import { RepositorioDePersonagens } from './m4-personagem/RepositorioDePersonage
 import { criarRotasDeLoja, criarRotasDePersonagem } from './m4-personagem/rotas.js';
 import { ServicoDePersonagem } from './m4-personagem/ServicoDePersonagem.js';
 import { SistemaDeRecompensa } from './m4-personagem/SistemaDeRecompensa.js';
+import { DificuldadeAdaptativa } from './m5-missoes/CalculadoraDeDificuldade.js';
+import { RepositorioDeMissoes } from './m5-missoes/RepositorioDeMissoes.js';
+import { criarRotasDeMissoes } from './m5-missoes/rotas.js';
+import { ServicoDeMissoes } from './m5-missoes/ServicoDeMissoes.js';
 
 // ---------- Configuração (variáveis de ambiente) ----------
 const porta = Number(process.env.PORT ?? 3333);
@@ -116,7 +120,6 @@ const servicoDeEstatisticas = new ServicoDeEstatisticas(
 );
 rotas.push(criarRotasDeEstatisticas(servicoDeEstatisticas));
 const consultaDeHistorico = new HistoricoPorConsultas(repositorioDeHistorico, relogio);
-void consultaDeHistorico; // o M5 passa a usar no P15
 // RN04: alarmes nos horários de pico (o frontend consulta /alarmes/pendentes).
 const servicoDeAlarmes = new ServicoDeAlarmes(
   new RepositorioDeAlarmes(banco),
@@ -191,7 +194,26 @@ const servicoDeLoja = new ServicoDeLoja(
 rotas.push(criarRotasDeLoja(servicoDeLoja));
 
 // ---------- M5 — RPG: missões, dificuldade e conquistas ----------
-// (P15 e P16)
+// RN18, RN19: assinado DEPOIS do streak (M3). Na virada, o DiaCumprido do dia que fechou
+// chega antes de as missões vencerem, e ainda conta para elas.
+const servicoDeMissoes = new ServicoDeMissoes(
+  new RepositorioDeMissoes(banco),
+  consultaDeHistorico,
+  new DificuldadeAdaptativa(),
+  relogio,
+  barramento,
+  Math.random,
+);
+barramento.assinar('DiaVirou', (evento) => {
+  if (evento instanceof DiaVirou) {
+    servicoDeMissoes.aoVirarDia(evento);
+  }
+});
+barramento.assinar('FocoConcluido', (evento) => servicoDeMissoes.aoReceber(evento));
+barramento.assinar('DiaCumprido', (evento) => servicoDeMissoes.aoReceber(evento));
+barramento.assinar('PausaIgnorada', (evento) => servicoDeMissoes.aoReceber(evento));
+rotas.push(criarRotasDeMissoes(servicoDeMissoes));
+// (P16 cria aqui as conquistas, assinadas depois do M4)
 
 // ---------- Demo ----------
 if (demo) {
