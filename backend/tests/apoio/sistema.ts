@@ -40,6 +40,17 @@ import {
 import { ServicoDeFoco } from '../../src/m3-metas/ServicoDeFoco.js';
 import { ServicoDeMetas } from '../../src/m3-metas/ServicoDeMetas.js';
 import { ServicoDeStreak } from '../../src/m3-metas/ServicoDeStreak.js';
+import {
+  BonusDeBloco,
+  BonusDeStreak,
+  PerdaDeHp,
+  RecompensaDeMissao,
+  XpPorMinuto,
+} from '../../src/m4-personagem/RegrasDeRecompensa.js';
+import { RepositorioDePersonagens } from '../../src/m4-personagem/RepositorioDePersonagens.js';
+import { criarRotasDePersonagem } from '../../src/m4-personagem/rotas.js';
+import { ServicoDePersonagem } from '../../src/m4-personagem/ServicoDePersonagem.js';
+import { SistemaDeRecompensa } from '../../src/m4-personagem/SistemaDeRecompensa.js';
 import { criarBancoDeTeste } from './banco.js';
 
 export function montarSistema(inicioIso: string) {
@@ -121,6 +132,25 @@ export function montarSistema(inicioIso: string) {
     }
   });
 
+  // M4
+  // RN14, RN16: cada evento passa por todas as regras da lista.
+  // Uma regra nova de recompensa entra só acrescentando uma classe nesta lista.
+  const repositorioDePersonagens = new RepositorioDePersonagens(banco);
+  const sistemaDeRecompensa = new SistemaDeRecompensa(repositorioDePersonagens, relogio, [
+    new XpPorMinuto(),
+    new BonusDeBloco(),
+    new PerdaDeHp(),
+    new BonusDeStreak(),
+    new RecompensaDeMissao(),
+  ]);
+  barramento.assinar('FocoConcluido', (evento) => sistemaDeRecompensa.receber(evento));
+  barramento.assinar('PausaIgnorada', (evento) => sistemaDeRecompensa.receber(evento));
+  barramento.assinar('DiaCumprido', (evento) => sistemaDeRecompensa.receber(evento));
+  barramento.assinar('MissaoConcluida', (evento) => sistemaDeRecompensa.receber(evento));
+  // ATENÇÃO (P16): as Conquistas precisam ser assinadas DEPOIS destas linhas. O barramento entrega
+  // na ordem das assinaturas, então assim elas já enxergam o nível atualizado pela recompensa.
+  const servicoDePersonagem = new ServicoDePersonagem(repositorioDePersonagens, relogio);
+
   const app = criarApp([
     criarRotasDeUso(servicoDeUso),
     criarRotasDeEstatisticas(servicoDeEstatisticas),
@@ -130,6 +160,7 @@ export function montarSistema(inicioIso: string) {
     criarRotasDeMetas(servicoDeMetas),
     criarRotasDeFoco(servicoDeFoco),
     criarRotasDeStreak(servicoDeStreak),
+    criarRotasDePersonagem(servicoDePersonagem),
   ]);
 
   return {
@@ -148,5 +179,7 @@ export function montarSistema(inicioIso: string) {
     servicoDeMetas,
     servicoDeFoco,
     servicoDeStreak,
+    repositorioDePersonagens,
+    servicoDePersonagem,
   };
 }

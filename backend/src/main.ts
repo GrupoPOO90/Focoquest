@@ -37,6 +37,17 @@ import { criarRotasDeFoco, criarRotasDeMetas, criarRotasDeStreak } from './m3-me
 import { ServicoDeFoco } from './m3-metas/ServicoDeFoco.js';
 import { ServicoDeMetas } from './m3-metas/ServicoDeMetas.js';
 import { ServicoDeStreak } from './m3-metas/ServicoDeStreak.js';
+import {
+  BonusDeBloco,
+  BonusDeStreak,
+  PerdaDeHp,
+  RecompensaDeMissao,
+  XpPorMinuto,
+} from './m4-personagem/RegrasDeRecompensa.js';
+import { RepositorioDePersonagens } from './m4-personagem/RepositorioDePersonagens.js';
+import { criarRotasDePersonagem } from './m4-personagem/rotas.js';
+import { ServicoDePersonagem } from './m4-personagem/ServicoDePersonagem.js';
+import { SistemaDeRecompensa } from './m4-personagem/SistemaDeRecompensa.js';
 
 // ---------- Configuração (variáveis de ambiente) ----------
 const porta = Number(process.env.PORT ?? 3333);
@@ -149,7 +160,25 @@ barramento.assinar('DiaVirou', (evento) => {
 rotas.push(criarRotasDeStreak(servicoDeStreak));
 
 // ---------- M4 — RPG: personagem, recompensas e loja ----------
-// (P13 e P14)
+// RN14, RN16: cada evento passa por todas as regras da lista.
+// Uma regra nova de recompensa entra só acrescentando uma classe nesta lista.
+const repositorioDePersonagens = new RepositorioDePersonagens(banco);
+const sistemaDeRecompensa = new SistemaDeRecompensa(repositorioDePersonagens, relogio, [
+  new XpPorMinuto(),
+  new BonusDeBloco(),
+  new PerdaDeHp(),
+  new BonusDeStreak(),
+  new RecompensaDeMissao(),
+]);
+barramento.assinar('FocoConcluido', (evento) => sistemaDeRecompensa.receber(evento));
+barramento.assinar('PausaIgnorada', (evento) => sistemaDeRecompensa.receber(evento));
+barramento.assinar('DiaCumprido', (evento) => sistemaDeRecompensa.receber(evento));
+barramento.assinar('MissaoConcluida', (evento) => sistemaDeRecompensa.receber(evento));
+// ATENÇÃO (P16): as Conquistas precisam ser assinadas DEPOIS destas linhas. O barramento entrega
+// na ordem das assinaturas, então assim elas já enxergam o nível atualizado pela recompensa.
+const servicoDePersonagem = new ServicoDePersonagem(repositorioDePersonagens, relogio);
+rotas.push(criarRotasDePersonagem(servicoDePersonagem));
+// (P14 cria aqui a loja e o inventário)
 
 // ---------- M5 — RPG: missões, dificuldade e conquistas ----------
 // (P15 e P16)

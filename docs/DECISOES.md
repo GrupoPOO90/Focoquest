@@ -71,3 +71,9 @@
 | 2026-11-18 | P12 | App essencial não recebe alarme: `POST /alarmes` responde 400 `ENTRADA_INVALIDA`. | RN07: essenciais nunca são restringidos; já ficam de fora das sugestões. |
 | 2026-11-18 | P12 | `Alarme` valida 'HH:MM' por conta própria, sem usar a `JanelaHorario` do M2. | Módulos não importam classes uns dos outros. |
 | 2026-11-18 | P12 | `GET /alarmes/pendentes` já grava o disparo; o frontend consulta de tempos em tempos e mostra o banner. | Sem push nem agendador extra; o "uma vez por dia" fica garantido no servidor. |
+| 2026-11-18 | P13 | Exausto ganha `floor(valor / 2)` em cada `ganharXp`; a metade é aplicada antes do limite de 300. | Ordem pedida no P13; arredondar para baixo evita XP fracionado. |
+| 2026-11-18 | P13 | `BonusDeBloco` aplica primeiro o XP e depois o HP; as regras rodam na ordem da lista do `main.ts`. | O XP do bloco vale para o estado em que o bloco terminou (exausto ou não). |
+| 2026-11-18 | P13 | O "agora" das regras é o relógio no momento do evento; o bônus de streak conta no limite do novo dia. | `DiaCumprido` é publicado na virada, já no dia seguinte. |
+| 2026-11-18 | P13 | `ganharXp`, HP e moedas com valor negativo ou fracionado → `ENTRADA_INVALIDA`. | "Não existe perder XP"; perda de HP e gasto de moedas têm métodos próprios. |
+| 2026-11-18 | P13 | `ServicoDePersonagem` implementa `LeituraDoPersonagem`; o personagem é criado com 100 HP na primeira leitura. | Sem seed extra; um único serviço para a rota e para o M5. |
+| 2026-11-18 | P13 | `GET /personagem` devolve `limiteDiarioDeXp` e `xpHoje` = 0 quando o último ganho foi em outro dia. | O frontend mostra a barra do dia sem calcular datas. |
