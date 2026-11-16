@@ -77,3 +77,8 @@
 | 2026-11-18 | P13 | `ganharXp`, HP e moedas com valor negativo ou fracionado → `ENTRADA_INVALIDA`. | "Não existe perder XP"; perda de HP e gasto de moedas têm métodos próprios. |
 | 2026-11-18 | P13 | `ServicoDePersonagem` implementa `LeituraDoPersonagem`; o personagem é criado com 100 HP na primeira leitura. | Sem seed extra; um único serviço para a rota e para o M5. |
 | 2026-11-18 | P13 | `GET /personagem` devolve `limiteDiarioDeXp` e `xpHoje` = 0 quando o último ganho foi em outro dia. | O frontend mostra a barra do dia sem calcular datas. |
+| 2026-11-18 | P14 | Novos códigos: `ITEM_JA_POSSUIDO` (409) e `HP_CHEIO` (422). Equipar poção ou usar cosmético → 400 `ENTRADA_INVALIDA`; equipar item que não tem → 422 `SEM_ITEM`. | Seguem a tabela de status já usada: conflito de estado = 409, regra violada = 422. |
+| 2026-11-18 | P14 | Catálogo D21: chapéu de mago 30, coroa dourada 150, espada de madeira 40, espada de cristal 120, capa de viajante 50, capa estrelada 100, poção de vida 35. | 2 cosméticos por espaço, de 30 a 150; a poção custa o mesmo que 7 blocos de foco (7 × 5 moedas). |
+| 2026-11-18 | P14 | `seedM4` cria o personagem do usuário de demo com 60 moedas (os outros campos com o padrão da tabela). | Pedido do P14; dá para comprar a poção na demo. |
+| 2026-11-18 | P14 | Compra, equipar e poção respondem `{ hp, moedas, inventario }`; poção com quantidade 0 apaga a linha do inventário. | Uma resposta só para a tela da loja; o inventário mostra só o que o usuário tem. |
+| 2026-11-18 | P14 | O `ServicoDeLoja` recebe o banco para abrir a transação (`banco.transaction`). | Personagem e inventário são gravados juntos ou nenhum dos dois. |

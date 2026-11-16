@@ -94,9 +94,25 @@ export function seedM3(banco: Banco, agora: Date): void {
   }
 }
 
-// M4 (RPG): o catálogo da loja será criado no P14; o personagem, no P13.
+// M4 (RPG) — D21: catálogo da loja (6 cosméticos, 2 por espaço, e a poção) e
+// o personagem de demo começando com 60 moedas.
 export function seedM4(banco: Banco): void {
-  void banco;
+  const itens = [
+    ['chapeu-de-mago', 'Chapéu de mago', 'COSMETICO', 'CABECA', 30],
+    ['coroa-dourada', 'Coroa dourada', 'COSMETICO', 'CABECA', 150],
+    ['espada-de-madeira', 'Espada de madeira', 'COSMETICO', 'ARMA', 40],
+    ['espada-de-cristal', 'Espada de cristal', 'COSMETICO', 'ARMA', 120],
+    ['capa-de-viajante', 'Capa de viajante', 'COSMETICO', 'CAPA', 50],
+    ['capa-estrelada', 'Capa estrelada', 'COSMETICO', 'CAPA', 100],
+    ['pocao-de-vida', 'Poção de vida', 'POCAO', null, 35],
+  ];
+  const inserir = banco.prepare(
+    'INSERT OR IGNORE INTO itens (id, nome, tipo, espaco, preco) VALUES (?, ?, ?, ?, ?)',
+  );
+  for (const item of itens) {
+    inserir.run(item[0], item[1], item[2], item[3], item[4]);
+  }
+  banco.prepare('INSERT OR IGNORE INTO personagens (usuario_id, moedas) VALUES (1, 60)').run();
 }
 
 // M5 (RPG): será preenchida no P15 e no P18.

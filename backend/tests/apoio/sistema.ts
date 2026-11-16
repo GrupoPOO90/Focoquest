@@ -47,8 +47,11 @@ import {
   RecompensaDeMissao,
   XpPorMinuto,
 } from '../../src/m4-personagem/RegrasDeRecompensa.js';
+import { RepositorioDeInventario } from '../../src/m4-personagem/RepositorioDeInventario.js';
+import { RepositorioDeItens } from '../../src/m4-personagem/RepositorioDeItens.js';
+import { ServicoDeLoja } from '../../src/m4-personagem/ServicoDeLoja.js';
 import { RepositorioDePersonagens } from '../../src/m4-personagem/RepositorioDePersonagens.js';
-import { criarRotasDePersonagem } from '../../src/m4-personagem/rotas.js';
+import { criarRotasDeLoja, criarRotasDePersonagem } from '../../src/m4-personagem/rotas.js';
 import { ServicoDePersonagem } from '../../src/m4-personagem/ServicoDePersonagem.js';
 import { SistemaDeRecompensa } from '../../src/m4-personagem/SistemaDeRecompensa.js';
 import { criarBancoDeTeste } from './banco.js';
@@ -150,6 +153,13 @@ export function montarSistema(inicioIso: string) {
   // ATENÇÃO (P16): as Conquistas precisam ser assinadas DEPOIS destas linhas. O barramento entrega
   // na ordem das assinaturas, então assim elas já enxergam o nível atualizado pela recompensa.
   const servicoDePersonagem = new ServicoDePersonagem(repositorioDePersonagens, relogio);
+  // RN17: compra e poção gravam personagem e inventário numa transação só.
+  const servicoDeLoja = new ServicoDeLoja(
+    banco,
+    new RepositorioDeItens(banco),
+    new RepositorioDeInventario(banco),
+    repositorioDePersonagens,
+  );
 
   const app = criarApp([
     criarRotasDeUso(servicoDeUso),
@@ -161,6 +171,7 @@ export function montarSistema(inicioIso: string) {
     criarRotasDeFoco(servicoDeFoco),
     criarRotasDeStreak(servicoDeStreak),
     criarRotasDePersonagem(servicoDePersonagem),
+    criarRotasDeLoja(servicoDeLoja),
   ]);
 
   return {
@@ -181,5 +192,6 @@ export function montarSistema(inicioIso: string) {
     servicoDeStreak,
     repositorioDePersonagens,
     servicoDePersonagem,
+    servicoDeLoja,
   };
 }

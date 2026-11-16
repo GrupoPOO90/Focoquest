@@ -44,8 +44,11 @@ import {
   RecompensaDeMissao,
   XpPorMinuto,
 } from './m4-personagem/RegrasDeRecompensa.js';
+import { RepositorioDeInventario } from './m4-personagem/RepositorioDeInventario.js';
+import { RepositorioDeItens } from './m4-personagem/RepositorioDeItens.js';
+import { ServicoDeLoja } from './m4-personagem/ServicoDeLoja.js';
 import { RepositorioDePersonagens } from './m4-personagem/RepositorioDePersonagens.js';
-import { criarRotasDePersonagem } from './m4-personagem/rotas.js';
+import { criarRotasDeLoja, criarRotasDePersonagem } from './m4-personagem/rotas.js';
 import { ServicoDePersonagem } from './m4-personagem/ServicoDePersonagem.js';
 import { SistemaDeRecompensa } from './m4-personagem/SistemaDeRecompensa.js';
 
@@ -178,7 +181,14 @@ barramento.assinar('MissaoConcluida', (evento) => sistemaDeRecompensa.receber(ev
 // na ordem das assinaturas, então assim elas já enxergam o nível atualizado pela recompensa.
 const servicoDePersonagem = new ServicoDePersonagem(repositorioDePersonagens, relogio);
 rotas.push(criarRotasDePersonagem(servicoDePersonagem));
-// (P14 cria aqui a loja e o inventário)
+// RN17: compra e poção gravam personagem e inventário numa transação só.
+const servicoDeLoja = new ServicoDeLoja(
+  banco,
+  new RepositorioDeItens(banco),
+  new RepositorioDeInventario(banco),
+  repositorioDePersonagens,
+);
+rotas.push(criarRotasDeLoja(servicoDeLoja));
 
 // ---------- M5 — RPG: missões, dificuldade e conquistas ----------
 // (P15 e P16)
