@@ -36,13 +36,14 @@ describe('RN01–RN20 — roteiro da demo de ponta a ponta', () => {
   let tentativaId = 0;
   let focoId = 0;
 
-  it('começa com streak 3, HP 100 e 60 moedas', async () => {
+  it('começa como nos esboços: streak 3, nível 4 com 820 XP, 90 HP e 60 moedas', async () => {
     expect((await api.get('/api/streak')).body.atual).toBe(3);
     const inicio = await personagem();
-    expect(inicio.hp).toBe(100);
+    expect(inicio.nivel).toBe(4);
+    expect(inicio.xpTotal).toBe(820);
+    expect(inicio.hp).toBe(90);
     expect(inicio.moedas).toBe(60);
-    expect(inicio.xpTotal).toBe(0);
-    // A tela principal lista as missões do dia (e as sorteia na primeira vez).
+    // A tela principal lista as missões do dia, já criadas pelo seed.
     const missao = await missaoDeFoco();
     expect(missao.progresso).toBe(0);
   });
@@ -70,7 +71,7 @@ describe('RN01–RN20 — roteiro da demo de ponta a ponta', () => {
     expect(uso.status).toBe(200);
     sistema.relogio.avancarMinutos(1);
     await api.post(`/api/usos/${uso.body.sessaoUsoId}/fechar`);
-    expect((await personagem()).hp).toBe(90);
+    expect((await personagem()).hp).toBe(80);
   });
 
   it('RN11: inicia um Pomodoro 25 e conclui o bloco depois de 25 minutos', async () => {
@@ -82,8 +83,8 @@ describe('RN01–RN20 — roteiro da demo de ponta a ponta', () => {
     expect(bloco.status).toBe(200);
   });
 
-  it('RN14, RN18, RN20: XP +35, a missão de foco avança e sai PrimeiroFoco', async () => {
-    // Sem histórico, a missão diária de foco pede o mínimo (25 min) e paga 20 XP e 5 moedas.
+  it('RN14, RN18, RN20: XP +35, a missão de foco é concluída e sai PrimeiraMissao', async () => {
+    // O seed cria a missão diária de foco com o mínimo (25 min), que paga 20 XP e 10 moedas.
     const missao = await missaoDeFoco();
     expect(missao.alvo).toBe(25);
     expect(missao.progresso).toBe(25);
@@ -91,13 +92,16 @@ describe('RN01–RN20 — roteiro da demo de ponta a ponta', () => {
     expect(missao.recompensaXp).toBe(20);
     // O foco dá 35 XP (25 + bônus de bloco 10) e a missão concluída soma o prêmio dela.
     const depois = await personagem();
-    expect(depois.xpTotal).toBe(35 + missao.recompensaXp);
-    expect(depois.hp).toBe(95); // 90 + 5 do bônus de bloco
+    expect(depois.xpTotal).toBe(820 + 35 + missao.recompensaXp);
+    expect(depois.hp).toBe(85); // 80 + 5 do bônus de bloco
     expect(depois.moedas).toBe(60 + 5 + missao.recompensaMoedas);
 
+    // PrimeiroFoco já veio do histórico; a primeira missão concluída rende PrimeiraMissao.
     const conquistas = (await api.get('/api/conquistas')).body;
-    const primeiroFoco = conquistas.find((c: { codigo: string }) => c.codigo === 'PRIMEIRO_FOCO');
-    expect(primeiroFoco.obtida).toBe(true);
+    const primeiraMissao = conquistas.find(
+      (c: { codigo: string }) => c.codigo === 'PRIMEIRA_MISSAO',
+    );
+    expect(primeiraMissao.obtida).toBe(true);
   });
 
   it('RN17: comprar e usar a poção faz o HP voltar', async () => {
@@ -107,7 +111,7 @@ describe('RN01–RN20 — roteiro da demo de ponta a ponta', () => {
     expect(compra.body.moedas).toBe(moedasAntes - 35);
     const uso = await api.post('/api/inventario/pocao-de-vida/usar');
     expect(uso.status).toBe(200);
-    expect(uso.body.hp).toBe(100);
+    expect(uso.body.hp).toBe(100); // 85 + 30, limitado a 100
   });
 
   it('RN09: usar o YouTube até 24 minutos (80% da meta de 30) gera aviso', async () => {
@@ -132,6 +136,5 @@ describe('RN01–RN20 — roteiro da demo de ponta a ponta', () => {
     const semana = (await api.get('/api/estatisticas/semana')).body;
     const quarta = semana.dias.find((d: { dia: string }) => d.dia === '2026-11-18');
     expect(quarta.minutos).toBe(25);
-    expect(semana.total).toBe(25);
   });
 });

@@ -28,7 +28,7 @@ export function criarRotasDeUso(servico: ServicoDeUsoDeApps): Router {
 export function criarRotasDeEstatisticas(servico: ServicoDeEstatisticas): Router {
   const rotas = Router();
 
-  // RN03: GET /estatisticas/semana?semanasAtras=0 (0 = semana atual).
+  // RN03: GET /estatisticas/semana?semanasAtras=0 (0 = os 7 dias até hoje).
   rotas.get('/estatisticas/semana', (req: Request, res: Response) => {
     const texto = req.query.semanasAtras;
     const semanasAtras = texto === undefined ? 0 : Number(texto);

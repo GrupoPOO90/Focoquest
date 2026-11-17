@@ -1,4 +1,4 @@
-// M1 — RN03: minutos de foco de uma semana (segunda a domingo, dias locais) e a variação contra outra.
+// M1 — RN03: minutos de foco de uma semana (7 dias locais seguidos) e a variação contra outra.
 import { diaLocal, somarDias } from '../comum/datas.js';
 
 export interface FocoDoDia {
@@ -7,14 +7,14 @@ export interface FocoDoDia {
 }
 
 export class SemanaDeFoco {
-  readonly segunda: string;
+  readonly primeiroDia: string;
   private readonly minutosPorDia: Map<string, number> = new Map();
 
-  constructor(segunda: string) {
-    this.segunda = segunda;
+  constructor(primeiroDia: string) {
+    this.primeiroDia = primeiroDia;
     // RN03: os 7 dias sempre aparecem; dia sem dado = 0.
     for (let i = 0; i < 7; i++) {
-      this.minutosPorDia.set(somarDias(segunda, i), 0);
+      this.minutosPorDia.set(somarDias(primeiroDia, i), 0);
     }
   }
 

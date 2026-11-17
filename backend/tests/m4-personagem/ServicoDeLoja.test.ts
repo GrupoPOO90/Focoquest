@@ -7,7 +7,7 @@ import { montarSistema } from '../apoio/sistema.js';
 
 function montar() {
   const sistema = montarSistema('2026-11-18T13:00:00Z');
-  seedM4(sistema.banco); // catálogo da loja e 60 moedas
+  seedM4(sistema.banco); // catálogo da loja; personagem com 90 HP e 60 moedas
   return sistema;
 }
 
@@ -21,7 +21,8 @@ function definir(
   const dados = p.dados();
   if (dados.moedas > 0) p.gastarMoedas(dados.moedas);
   if (moedas > 0) p.ganharMoedas(moedas);
-  p.perderHp(dados.hp - hp);
+  if (hp < dados.hp) p.perderHp(dados.hp - hp);
+  if (hp > dados.hp) p.recuperarHp(hp - dados.hp);
   sistema.repositorioDePersonagens.salvar(p);
 }
 

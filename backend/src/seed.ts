@@ -1,15 +1,28 @@
 // Dados iniciais: uma função por módulo, chamadas em ordem.
 import { Banco } from './comum/banco.js';
-import { diaLocal, somarDias } from './comum/datas.js';
+import { diaLocal, inicioDoDia, somarDias } from './comum/datas.js';
+import { MODELOS_DIARIOS, recompensaPara } from './m5-missoes/CatalogoDeMissoes.js';
+import {
+  seedHistorico,
+  seedM1Historico,
+  seedM3Historico,
+  SEMENTE,
+  SorteioComSemente,
+} from './seedHistorico.js';
 
 // Roda todos os seeds numa transação só. "agora" vem do relógio de quem chamou.
+// P18: depois dos dados iniciais, 14 dias de histórico de demonstração (seedHistorico.ts).
 export function rodarSeed(banco: Banco, agora: Date): void {
   const rodar = banco.transaction(() => {
     seedM1(banco, agora);
     seedM2(banco);
-    seedM3(banco, agora);
+    seedM3(banco);
     seedM4(banco);
-    seedM5(banco);
+    seedM5(banco, agora);
+    const sorteio = new SorteioComSemente(SEMENTE);
+    seedM1Historico(banco, diaLocal(agora), sorteio);
+    seedM3Historico(banco, diaLocal(agora), sorteio);
+    seedHistorico(banco, agora);
   });
   rodar();
 }
@@ -70,8 +83,9 @@ export function seedM2(banco: Banco): void {
   }
 }
 
-// M3 (Vitória): metas diárias de Instagram, YouTube e TikTok e uma streak de 3 dias.
-export function seedM3(banco: Banco, agora: Date): void {
+// M3 (Vitória): metas diárias de Instagram, YouTube e TikTok.
+// Os dias cumpridos da streak vêm do histórico (seedHistorico.ts).
+export function seedM3(banco: Banco): void {
   const metas = [
     ['instagram', 30],
     ['youtube', 30],
@@ -83,19 +97,10 @@ export function seedM3(banco: Banco, agora: Date): void {
   for (const meta of metas) {
     inserir.run(meta[0], meta[1]);
   }
-
-  // RN10: os 3 dias anteriores ao dia do seed já cumpridos (a demo começa com streak 3).
-  const hoje = diaLocal(agora);
-  const inserirDia = banco.prepare(
-    'INSERT OR IGNORE INTO dias_cumpridos (usuario_id, dia) VALUES (1, ?)',
-  );
-  for (let n = 1; n <= 3; n++) {
-    inserirDia.run(somarDias(hoje, -n));
-  }
 }
 
-// M4 (RPG) — D21: catálogo da loja (6 cosméticos, 2 por espaço, e a poção) e
-// o personagem de demo começando com 60 moedas.
+// M4 (RPG) — D21: catálogo da loja (6 cosméticos, 2 por espaço, e a poção) e o personagem
+// de demo no nível 4 (RN15: 820 XP), com 90 HP e 60 moedas, como nos esboços da especificação.
 export function seedM4(banco: Banco): void {
   const itens = [
     ['chapeu-de-mago', 'Chapéu de mago', 'COSMETICO', 'CABECA', 30],
@@ -112,11 +117,27 @@ export function seedM4(banco: Banco): void {
   for (const item of itens) {
     inserir.run(item[0], item[1], item[2], item[3], item[4]);
   }
-  banco.prepare('INSERT OR IGNORE INTO personagens (usuario_id, moedas) VALUES (1, 60)').run();
+  banco
+    .prepare(
+      'INSERT OR IGNORE INTO personagens (usuario_id, xp_total, hp, moedas) VALUES (1, 820, 90, 60)',
+    )
+    .run();
 }
 
-// M5 (RPG): vazio por enquanto. As missões são sorteadas pelo ServicoDeMissoes na primeira
-// consulta; o histórico de demonstração entra no P18.
-export function seedM5(banco: Banco): void {
-  void banco;
+// M5 (RPG): as 3 missões diárias de hoje. A de foco pede o mínimo (25 min), para que um
+// Pomodoro 25 na apresentação conclua uma missão. As semanais vêm do histórico.
+export function seedM5(banco: Banco, agora: Date): void {
+  const hoje = diaLocal(agora);
+  const inicio = inicioDoDia(hoje).toISOString();
+  const fim = inicioDoDia(somarDias(hoje, 1)).toISOString();
+  const inserir = banco.prepare(
+    `INSERT INTO missoes (usuario_id, periodo, tipo, alvo, progresso, recompensa_xp,
+       recompensa_moedas, inicio, fim, estado)
+     VALUES (1, 'DIARIA', ?, ?, 0, ?, ?, ?, ?, 'ATIVA')`,
+  );
+  for (const modelo of MODELOS_DIARIOS) {
+    const alvo = modelo.minimo;
+    const recompensa = recompensaPara(modelo, alvo);
+    inserir.run(modelo.tipo, alvo, recompensa.xp, recompensa.moedas, inicio, fim);
+  }
 }

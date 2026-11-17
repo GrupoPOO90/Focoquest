@@ -1,5 +1,5 @@
 // M1 — RN03: estatísticas semanais de foco e minutos de uso por app.
-import { diaLocal, inicioDoDia, segundaDaSemana, somarDias } from '../comum/datas.js';
+import { diaLocal, inicioDoDia, somarDias } from '../comum/datas.js';
 import { Relogio } from '../comum/interfaces.js';
 import { RepositorioDeApps } from './RepositorioDeApps.js';
 import { RepositorioDeHistorico } from './RepositorioDeHistorico.js';
@@ -9,8 +9,8 @@ import { FocoDoDia, SemanaDeFoco } from './SemanaDeFoco.js';
 export type Periodo = 'hoje' | 'semana';
 
 export interface EstatisticaDaSemana {
-  inicio: string; // segunda
-  fim: string; // domingo
+  inicio: string; // primeiro dos 7 dias
+  fim: string; // último dos 7 dias (hoje, na semana atual)
   dias: FocoDoDia[]; // sempre 7 posições
   total: number;
   totalAnterior: number;
@@ -41,15 +41,16 @@ export class ServicoDeEstatisticas {
     this.relogio = relogio;
   }
 
-  // RN03: semanasAtras = 0 é a semana atual (segunda a domingo, fuso local).
+  // RN03 (decisão do P18): a "semana" são os 7 dias locais terminando hoje; semanasAtras = 1
+  // são os 7 dias antes desses, e assim por diante. Assim a comparação vale em qualquer dia.
   semana(usuarioId: number, semanasAtras: number): EstatisticaDaSemana {
-    const segundaAtual = segundaDaSemana(diaLocal(this.relogio.agora()));
-    const segunda = somarDias(segundaAtual, -7 * semanasAtras);
-    const semana = this.carregarSemana(usuarioId, segunda);
-    const anterior = this.carregarSemana(usuarioId, somarDias(segunda, -7));
+    const hoje = diaLocal(this.relogio.agora());
+    const inicio = somarDias(hoje, -6 - 7 * semanasAtras);
+    const semana = this.carregarSemana(usuarioId, inicio);
+    const anterior = this.carregarSemana(usuarioId, somarDias(inicio, -7));
     return {
-      inicio: segunda,
-      fim: somarDias(segunda, 6),
+      inicio,
+      fim: somarDias(inicio, 6),
       dias: semana.dias(),
       total: semana.total(),
       totalAnterior: anterior.total(),
@@ -57,11 +58,11 @@ export class ServicoDeEstatisticas {
     };
   }
 
-  // RN03: minutos de uso por app (hoje, ou de segunda até hoje), do maior para o menor.
+  // RN03: minutos de uso por app (hoje, ou os 7 dias até hoje), do maior para o menor.
   usoPorApp(usuarioId: number, periodo: Periodo): UsoDoApp[] {
     const agora = this.relogio.agora();
     const hoje = diaLocal(agora);
-    const primeiroDia = periodo === 'hoje' ? hoje : segundaDaSemana(hoje);
+    const primeiroDia = periodo === 'hoje' ? hoje : somarDias(hoje, -6);
     const de = inicioDoDia(primeiroDia);
     const ate = inicioDoDia(somarDias(hoje, 1));
 
@@ -75,10 +76,10 @@ export class ServicoDeEstatisticas {
     return this.ordenar(minutosPorApp);
   }
 
-  private carregarSemana(usuarioId: number, segunda: string): SemanaDeFoco {
-    const semana = new SemanaDeFoco(segunda);
-    const de = inicioDoDia(segunda);
-    const ate = inicioDoDia(somarDias(segunda, 7));
+  private carregarSemana(usuarioId: number, primeiroDia: string): SemanaDeFoco {
+    const semana = new SemanaDeFoco(primeiroDia);
+    const de = inicioDoDia(primeiroDia);
+    const ate = inicioDoDia(somarDias(primeiroDia, 7));
     for (const bloco of this.historico.blocosNoPeriodo(usuarioId, de, ate)) {
       semana.adicionar(bloco.concluidoEm, bloco.minutos);
     }

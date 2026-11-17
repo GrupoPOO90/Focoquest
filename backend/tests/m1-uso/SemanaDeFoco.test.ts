@@ -1,8 +1,8 @@
-// M1 — RN03: soma de foco por dia da semana e variação percentual.
+// M1 — RN03: soma de foco nos 7 dias e variação percentual.
 import { describe, expect, it } from 'vitest';
 import { SemanaDeFoco } from '../../src/m1-uso/SemanaDeFoco.js';
 
-// Semana de segunda 16/11/2026 a domingo 22/11/2026 (horário local = UTC−3).
+// 7 dias de segunda 16/11/2026 a domingo 22/11/2026 (horário local = UTC−3).
 const SEGUNDA = '2026-11-16';
 
 describe('RN03 — SemanaDeFoco', () => {
@@ -18,7 +18,7 @@ describe('RN03 — SemanaDeFoco', () => {
     expect(semana.total()).toBe(75);
   });
 
-  it('usa o dia local: domingo 23:59 conta no domingo, segunda 00:00 já é outra semana', () => {
+  it('usa o dia local: domingo 23:59 conta no 7º dia, segunda 00:00 já fica fora', () => {
     const semana = new SemanaDeFoco(SEGUNDA);
     semana.adicionar(new Date('2026-11-23T02:59:00Z'), 25); // dom 22/11 23:59 local
     semana.adicionar(new Date('2026-11-23T03:00:00Z'), 25); // seg 23/11 00:00 local

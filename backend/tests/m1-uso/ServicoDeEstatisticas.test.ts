@@ -30,12 +30,13 @@ describe('RN03 — GET /api/estatisticas/semana', () => {
     focar(); // quinta
     const resposta = await request(app).get('/api/estatisticas/semana');
     expect(resposta.status).toBe(200);
-    expect(resposta.body.inicio).toBe('2026-11-16');
-    expect(resposta.body.fim).toBe('2026-11-22');
+    // Os 7 dias terminam hoje (quinta 19/11).
+    expect(resposta.body.inicio).toBe('2026-11-13');
+    expect(resposta.body.fim).toBe('2026-11-19');
     expect(resposta.body.dias).toHaveLength(7);
     expect(resposta.body.dias.filter((d: { minutos: number }) => d.minutos === 0)).toHaveLength(5);
-    expect(resposta.body.dias[2]).toEqual({ dia: '2026-11-18', minutos: 25 });
-    expect(resposta.body.dias[3]).toEqual({ dia: '2026-11-19', minutos: 25 });
+    expect(resposta.body.dias[5]).toEqual({ dia: '2026-11-18', minutos: 25 });
+    expect(resposta.body.dias[6]).toEqual({ dia: '2026-11-19', minutos: 25 });
     expect(resposta.body.total).toBe(50);
     expect(resposta.body.variacaoPercentual).toBeNull();
   });
@@ -53,29 +54,42 @@ describe('RN03 — GET /api/estatisticas/semana', () => {
     expect(servicoDeEstatisticas.semana(1, 0).total).toBe(25);
   });
 
-  it('a semana começa na segunda local, mesmo quando em UTC já é segunda', () => {
+  it('os 7 dias terminam no dia local de hoje, mesmo quando em UTC já é o dia seguinte', () => {
     // Domingo 15/11 22:00 local = segunda 16/11 01:00 UTC.
     const { relogio, focar, servicoDeEstatisticas } = montar('2026-11-16T01:00:00Z');
     focar(); // termina domingo 22:25 local
     const domingo = servicoDeEstatisticas.semana(1, 0);
     expect(domingo.inicio).toBe('2026-11-09');
+    expect(domingo.fim).toBe('2026-11-15');
     expect(domingo.dias[6]).toEqual({ dia: '2026-11-15', minutos: 25 });
 
-    relogio.avancarMinutos(120); // segunda 00:30 local
+    relogio.avancarMinutos(120); // segunda 00:30 local: a janela anda um dia
     const segunda = servicoDeEstatisticas.semana(1, 0);
-    expect(segunda.inicio).toBe('2026-11-16');
-    expect(segunda.total).toBe(0);
-    expect(segunda.totalAnterior).toBe(25);
-    expect(segunda.variacaoPercentual).toBe(-100);
+    expect(segunda.inicio).toBe('2026-11-10');
+    expect(segunda.dias[5]).toEqual({ dia: '2026-11-15', minutos: 25 });
+    expect(segunda.dias[6]).toEqual({ dia: '2026-11-16', minutos: 0 });
   });
 
-  it('semanasAtras=1 devolve a semana anterior', async () => {
+  it('compara com os 7 dias anteriores: 25 min antes e 50 min agora → +100%', () => {
+    const { relogio, focar, servicoDeEstatisticas } = montar(QUA_09_00);
+    focar(); // quarta 18/11
+    relogio.avancarMinutos(7 * 24 * 60); // quarta 25/11: 18/11 já é a semana anterior
+    focar();
+    focar();
+    const semana = servicoDeEstatisticas.semana(1, 0);
+    expect(semana.total).toBe(50);
+    expect(semana.totalAnterior).toBe(25);
+    expect(semana.variacaoPercentual).toBe(100);
+  });
+
+  it('semanasAtras=1 devolve os 7 dias antes da semana atual', async () => {
     const { app, relogio, focar } = montar('2026-11-13T12:00:00Z'); // sexta 13/11
     focar();
-    relogio.avancarMinutos(5 * 24 * 60); // quarta 18/11
+    relogio.avancarMinutos(8 * 24 * 60); // sábado 21/11: semana atual de 15 a 21/11
     const resposta = await request(app).get('/api/estatisticas/semana?semanasAtras=1');
-    expect(resposta.body.inicio).toBe('2026-11-09');
-    expect(resposta.body.dias[4]).toEqual({ dia: '2026-11-13', minutos: 25 });
+    expect(resposta.body.inicio).toBe('2026-11-08');
+    expect(resposta.body.fim).toBe('2026-11-14');
+    expect(resposta.body.dias[5]).toEqual({ dia: '2026-11-13', minutos: 25 });
   });
 
   it('semanasAtras inválido → 400 ENTRADA_INVALIDA', async () => {
@@ -100,7 +114,7 @@ describe('RN03 — GET /api/estatisticas/apps', () => {
     ]);
   });
 
-  it('semana soma de segunda até hoje; hoje só o dia atual', async () => {
+  it('semana soma os 7 dias até hoje; hoje só o dia atual', async () => {
     const { app, relogio, usar } = montar(QUA_09_00);
     usar('youtube', 20); // quarta
     relogio.avancarMinutos(24 * 60);
