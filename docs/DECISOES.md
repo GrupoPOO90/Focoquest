@@ -90,3 +90,8 @@
 | 2026-11-18 | P15 | Um evento conta para as missões cujo prazo contém o instante do evento (`concluidoEm`, `ocorridaEm`, 00:00 do `dia` do `DiaCumprido`). | O `DiaCumprido` chega na virada; o M5 é assinado depois do streak e só expira as vencidas depois dele. |
 | 2026-11-18 | P15 | `garantirMissoes` sorteia o que faltar no período (não só quando não há ativas); na virada, o sorteio vale para os usuários que já têm missões. | Concluir as 3 diárias não pode gerar novas; `DiaVirou` não traz usuário. |
 | 2026-11-18 | P15 | A média de foco usa o relógio atual mesmo quando vários `DiaVirou` saem de uma vez. | Só acontece ao pular dias na demo; a diferença é pequena. |
+| 2026-11-18 | P16 | O contexto da conquista leva também o `usuarioId`. | O `DiaVirou` não traz usuário; a conquista precisa saber de quem consultar o histórico. |
+| 2026-11-18 | P16 | `SemanaSemPausaIgnorada` é avaliada na virada para segunda, olhando a semana seg–dom que acabou; vale para os usuários que têm missões. | É a "semana" do calendário, igual às missões semanais; `DiaVirou` não traz usuário. |
+| 2026-11-18 | P16 | Os códigos das conquistas: `PRIMEIRO_FOCO`, `STREAK_7`, `DEZ_HORAS_DE_FOCO`, `SEMANA_SEM_PAUSA_IGNORADA`, `PRIMEIRA_MISSAO`, `GUERREIRO`. | Mesmo padrão de nomes dos códigos de erro. |
+| 2026-11-18 | P16 | A lista de conquistas é montada no `main.ts`, como as regras de recompensa. | Só o `main.ts` cria objetos; conquista nova = classe nova + uma linha na lista. |
+| 2026-11-18 | P16/P15 | Os aceites do P15 e do P16 foram conferidos por testes de API (supertest com o sistema montado igual ao `main.ts`), sem subir o servidor de demo. | A execução do servidor ao vivo foi interrompida pelo usuário. |

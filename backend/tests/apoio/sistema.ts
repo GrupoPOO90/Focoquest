@@ -55,8 +55,18 @@ import { criarRotasDeLoja, criarRotasDePersonagem } from '../../src/m4-personage
 import { ServicoDePersonagem } from '../../src/m4-personagem/ServicoDePersonagem.js';
 import { SistemaDeRecompensa } from '../../src/m4-personagem/SistemaDeRecompensa.js';
 import { DificuldadeAdaptativa } from '../../src/m5-missoes/CalculadoraDeDificuldade.js';
+import { RepositorioDeConquistas } from '../../src/m5-missoes/RepositorioDeConquistas.js';
+import { ServicoDeConquistas } from '../../src/m5-missoes/ServicoDeConquistas.js';
+import {
+  DezHorasDeFoco,
+  Guerreiro,
+  PrimeiraMissao,
+  PrimeiroFoco,
+  SemanaSemPausaIgnorada,
+  Streak7,
+} from '../../src/m5-missoes/TiposDeConquista.js';
 import { RepositorioDeMissoes } from '../../src/m5-missoes/RepositorioDeMissoes.js';
-import { criarRotasDeMissoes } from '../../src/m5-missoes/rotas.js';
+import { criarRotasDeConquistas, criarRotasDeMissoes } from '../../src/m5-missoes/rotas.js';
 import { ServicoDeMissoes } from '../../src/m5-missoes/ServicoDeMissoes.js';
 import { criarBancoDeTeste } from './banco.js';
 
@@ -169,8 +179,9 @@ export function montarSistema(inicioIso: string, aleatorio: () => number = () =>
   // M5
   // RN18, RN19: assinado DEPOIS do streak (M3). Na virada, o DiaCumprido do dia que fechou
   // chega antes de as missões vencerem, e ainda conta para elas.
+  const repositorioDeMissoes = new RepositorioDeMissoes(banco);
   const servicoDeMissoes = new ServicoDeMissoes(
-    new RepositorioDeMissoes(banco),
+    repositorioDeMissoes,
     consultaDeHistorico,
     new DificuldadeAdaptativa(),
     relogio,
@@ -185,6 +196,29 @@ export function montarSistema(inicioIso: string, aleatorio: () => number = () =>
   barramento.assinar('FocoConcluido', (evento) => servicoDeMissoes.aoReceber(evento));
   barramento.assinar('DiaCumprido', (evento) => servicoDeMissoes.aoReceber(evento));
   barramento.assinar('PausaIgnorada', (evento) => servicoDeMissoes.aoReceber(evento));
+  // RN20: as conquistas são assinadas DEPOIS do SistemaDeRecompensa (M4) e das missões.
+  // O barramento entrega na ordem das assinaturas: assim, quando a conquista confere o nível
+  // (Guerreiro), o XP do mesmo evento já foi somado e salvo pelo M4.
+  const servicoDeConquistas = new ServicoDeConquistas(
+    new RepositorioDeConquistas(banco),
+    repositorioDeMissoes,
+    [
+      new PrimeiroFoco(),
+      new Streak7(),
+      new DezHorasDeFoco(),
+      new SemanaSemPausaIgnorada(),
+      new PrimeiraMissao(),
+      new Guerreiro(),
+    ],
+    consultaDeHistorico,
+    servicoDePersonagem,
+    relogio,
+  );
+  barramento.assinar('DiaVirou', (evento) => servicoDeConquistas.receber(evento));
+  barramento.assinar('PausaIgnorada', (evento) => servicoDeConquistas.receber(evento));
+  barramento.assinar('FocoConcluido', (evento) => servicoDeConquistas.receber(evento));
+  barramento.assinar('DiaCumprido', (evento) => servicoDeConquistas.receber(evento));
+  barramento.assinar('MissaoConcluida', (evento) => servicoDeConquistas.receber(evento));
 
   const app = criarApp([
     criarRotasDeUso(servicoDeUso),
@@ -198,6 +232,7 @@ export function montarSistema(inicioIso: string, aleatorio: () => number = () =>
     criarRotasDePersonagem(servicoDePersonagem),
     criarRotasDeLoja(servicoDeLoja),
     criarRotasDeMissoes(servicoDeMissoes),
+    criarRotasDeConquistas(servicoDeConquistas),
   ]);
 
   return {
@@ -220,5 +255,6 @@ export function montarSistema(inicioIso: string, aleatorio: () => number = () =>
     servicoDePersonagem,
     servicoDeLoja,
     servicoDeMissoes,
+    servicoDeConquistas,
   };
 }

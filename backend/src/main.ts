@@ -52,8 +52,18 @@ import { criarRotasDeLoja, criarRotasDePersonagem } from './m4-personagem/rotas.
 import { ServicoDePersonagem } from './m4-personagem/ServicoDePersonagem.js';
 import { SistemaDeRecompensa } from './m4-personagem/SistemaDeRecompensa.js';
 import { DificuldadeAdaptativa } from './m5-missoes/CalculadoraDeDificuldade.js';
+import { RepositorioDeConquistas } from './m5-missoes/RepositorioDeConquistas.js';
+import { ServicoDeConquistas } from './m5-missoes/ServicoDeConquistas.js';
+import {
+  DezHorasDeFoco,
+  Guerreiro,
+  PrimeiraMissao,
+  PrimeiroFoco,
+  SemanaSemPausaIgnorada,
+  Streak7,
+} from './m5-missoes/TiposDeConquista.js';
 import { RepositorioDeMissoes } from './m5-missoes/RepositorioDeMissoes.js';
-import { criarRotasDeMissoes } from './m5-missoes/rotas.js';
+import { criarRotasDeConquistas, criarRotasDeMissoes } from './m5-missoes/rotas.js';
 import { ServicoDeMissoes } from './m5-missoes/ServicoDeMissoes.js';
 
 // ---------- Configuração (variáveis de ambiente) ----------
@@ -180,7 +190,7 @@ barramento.assinar('FocoConcluido', (evento) => sistemaDeRecompensa.receber(even
 barramento.assinar('PausaIgnorada', (evento) => sistemaDeRecompensa.receber(evento));
 barramento.assinar('DiaCumprido', (evento) => sistemaDeRecompensa.receber(evento));
 barramento.assinar('MissaoConcluida', (evento) => sistemaDeRecompensa.receber(evento));
-// ATENÇÃO (P16): as Conquistas precisam ser assinadas DEPOIS destas linhas. O barramento entrega
+// ATENÇÃO: as Conquistas (M5) precisam ser assinadas DEPOIS destas linhas. O barramento entrega
 // na ordem das assinaturas, então assim elas já enxergam o nível atualizado pela recompensa.
 const servicoDePersonagem = new ServicoDePersonagem(repositorioDePersonagens, relogio);
 rotas.push(criarRotasDePersonagem(servicoDePersonagem));
@@ -196,8 +206,9 @@ rotas.push(criarRotasDeLoja(servicoDeLoja));
 // ---------- M5 — RPG: missões, dificuldade e conquistas ----------
 // RN18, RN19: assinado DEPOIS do streak (M3). Na virada, o DiaCumprido do dia que fechou
 // chega antes de as missões vencerem, e ainda conta para elas.
+const repositorioDeMissoes = new RepositorioDeMissoes(banco);
 const servicoDeMissoes = new ServicoDeMissoes(
-  new RepositorioDeMissoes(banco),
+  repositorioDeMissoes,
   consultaDeHistorico,
   new DificuldadeAdaptativa(),
   relogio,
@@ -212,8 +223,31 @@ barramento.assinar('DiaVirou', (evento) => {
 barramento.assinar('FocoConcluido', (evento) => servicoDeMissoes.aoReceber(evento));
 barramento.assinar('DiaCumprido', (evento) => servicoDeMissoes.aoReceber(evento));
 barramento.assinar('PausaIgnorada', (evento) => servicoDeMissoes.aoReceber(evento));
+// RN20: as conquistas são assinadas DEPOIS do SistemaDeRecompensa (M4) e das missões.
+// O barramento entrega na ordem das assinaturas: assim, quando a conquista confere o nível
+// (Guerreiro), o XP do mesmo evento já foi somado e salvo pelo M4.
+const servicoDeConquistas = new ServicoDeConquistas(
+  new RepositorioDeConquistas(banco),
+  repositorioDeMissoes,
+  [
+    new PrimeiroFoco(),
+    new Streak7(),
+    new DezHorasDeFoco(),
+    new SemanaSemPausaIgnorada(),
+    new PrimeiraMissao(),
+    new Guerreiro(),
+  ],
+  consultaDeHistorico,
+  servicoDePersonagem,
+  relogio,
+);
+barramento.assinar('DiaVirou', (evento) => servicoDeConquistas.receber(evento));
+barramento.assinar('PausaIgnorada', (evento) => servicoDeConquistas.receber(evento));
+barramento.assinar('FocoConcluido', (evento) => servicoDeConquistas.receber(evento));
+barramento.assinar('DiaCumprido', (evento) => servicoDeConquistas.receber(evento));
+barramento.assinar('MissaoConcluida', (evento) => servicoDeConquistas.receber(evento));
 rotas.push(criarRotasDeMissoes(servicoDeMissoes));
-// (P16 cria aqui as conquistas, assinadas depois do M4)
+rotas.push(criarRotasDeConquistas(servicoDeConquistas));
 
 // ---------- Demo ----------
 if (demo) {
