@@ -1,6 +1,17 @@
 // Ponto de entrada da API. Este é o ÚNICO arquivo que cria objetos concretos (com new) e os liga:
 // banco, relógio, barramento, repositórios, serviços e rotas. Os outros arquivos recebem tudo pelo
 // construtor, por isso os módulos não se conhecem e os testes podem trocar peças (ex.: RelogioFalso).
+//
+// ORDEM DAS ASSINATURAS DE EVENTOS. O barramento entrega cada evento na hora, na ordem em que as
+// assinaturas foram feitas neste arquivo. Por isso a ordem abaixo faz parte das regras:
+//   1. Foco (M3)         PausaIgnorada: interrompe o Pomodoro em andamento (RN12).
+//   2. Streak (M3)       DiaVirou: fecha o dia e publica DiaCumprido ainda dentro da virada (RN10).
+//   3. Recompensa (M4)   FocoConcluido, PausaIgnorada, DiaCumprido, MissaoConcluida: XP, HP, moedas.
+//   4. Missões (M5)      DiaVirou, FocoConcluido, DiaCumprido, PausaIgnorada (RN18, RN19).
+//                        Vêm depois do Streak: o DiaCumprido do dia que fechou chega antes de as
+//                        missões daquele dia vencerem, e ainda conta para elas.
+//   5. Conquistas (M5)   todos os eventos (RN20). Vêm por último: quando conferem o nível
+//                        (Guerreiro), o XP do mesmo evento já foi somado e salvo pelo M4.
 import { Router } from 'express';
 import { criarApp } from './app.js';
 import { abrirBanco, CAMINHO_PADRAO } from './comum/banco.js';
@@ -120,7 +131,7 @@ const servicoDeUso = new ServicoDeUsoDeApps(
 );
 rotas.push(criarRotasDeUso(servicoDeUso));
 
-// RN03: estatísticas; a ConsultaDeHistorico fica pronta para o M5 (P15).
+// RN03: estatísticas. A ConsultaDeHistorico também é usada pelas missões e conquistas do M5.
 const repositorioDeHistorico = new RepositorioDeHistorico(banco);
 const servicoDeEstatisticas = new ServicoDeEstatisticas(
   repositorioDeHistorico,

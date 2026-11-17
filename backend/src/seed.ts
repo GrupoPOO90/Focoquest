@@ -115,7 +115,8 @@ export function seedM4(banco: Banco): void {
   banco.prepare('INSERT OR IGNORE INTO personagens (usuario_id, moedas) VALUES (1, 60)').run();
 }
 
-// M5 (RPG): será preenchida no P15 e no P18.
+// M5 (RPG): vazio por enquanto. As missões são sorteadas pelo ServicoDeMissoes na primeira
+// consulta; o histórico de demonstração entra no P18.
 export function seedM5(banco: Banco): void {
   void banco;
 }

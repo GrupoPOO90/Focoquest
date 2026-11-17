@@ -165,7 +165,7 @@ export function montarSistema(inicioIso: string, aleatorio: () => number = () =>
   barramento.assinar('PausaIgnorada', (evento) => sistemaDeRecompensa.receber(evento));
   barramento.assinar('DiaCumprido', (evento) => sistemaDeRecompensa.receber(evento));
   barramento.assinar('MissaoConcluida', (evento) => sistemaDeRecompensa.receber(evento));
-  // ATENÇÃO (P16): as Conquistas precisam ser assinadas DEPOIS destas linhas. O barramento entrega
+  // ATENÇÃO: as Conquistas (M5) precisam ser assinadas DEPOIS destas linhas. O barramento entrega
   // na ordem das assinaturas, então assim elas já enxergam o nível atualizado pela recompensa.
   const servicoDePersonagem = new ServicoDePersonagem(repositorioDePersonagens, relogio);
   // RN17: compra e poção gravam personagem e inventário numa transação só.
