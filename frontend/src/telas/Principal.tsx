@@ -1,10 +1,12 @@
 // Tela Principal: streak, card do personagem, grade de apps e botão de iniciar foco.
+import { Sprite } from '../componentes/Sprite';
 import type { Personagem, SituacaoDoApp, Streak } from '../tipos';
 
 interface Props {
   apps: SituacaoDoApp[];
   personagem: Personagem | null;
   streak: Streak | null;
+  equipados: string[];
   aoAbrirApp: (app: SituacaoDoApp) => void;
   aoIniciarFoco: () => void;
 }
@@ -16,7 +18,7 @@ const TEXTO_DE_HOJE: Record<Streak['hoje'], string> = {
   SEM_METAS: 'Defina metas para contar a streak',
 };
 
-export function Principal({ apps, personagem, streak, aoAbrirApp, aoIniciarFoco }: Props) {
+export function Principal({ apps, personagem, streak, equipados, aoAbrirApp, aoIniciarFoco }: Props) {
   return (
     <div className="tela tela-principal">
       <div className="cartao cartao-streak">
@@ -29,7 +31,7 @@ export function Principal({ apps, personagem, streak, aoAbrirApp, aoIniciarFoco 
         </div>
       </div>
 
-      <CartaoDoPersonagem personagem={personagem} />
+      <CartaoDoPersonagem personagem={personagem} equipados={equipados} />
 
       <div className="grade-apps">
         {apps.map((app) => (
@@ -53,14 +55,13 @@ export function Principal({ apps, personagem, streak, aoAbrirApp, aoIniciarFoco 
 }
 
 // RN15: subir de n para n+1 custa 100 × n XP; o nível n começa em 100 × n × (n − 1) / 2.
-function progressoDoNivel(personagem: Personagem): { atual: number; custo: number } {
+export function progressoDoNivel(personagem: Personagem): { atual: number; custo: number } {
   const n = personagem.nivel;
   const inicioDoNivel = (100 * n * (n - 1)) / 2;
   return { atual: personagem.xpTotal - inicioDoNivel, custo: 100 * n };
 }
 
-// Marcador de lugar até o F3 (sprites dos estágios).
-function CartaoDoPersonagem({ personagem }: { personagem: Personagem | null }) {
+function CartaoDoPersonagem({ personagem, equipados }: { personagem: Personagem | null; equipados: string[] }) {
   if (personagem === null) {
     return <div className="cartao cartao-personagem texto-suave">Carregando personagem…</div>;
   }
@@ -68,24 +69,26 @@ function CartaoDoPersonagem({ personagem }: { personagem: Personagem | null }) {
   const corDoHp = personagem.hp <= 30 ? 'var(--bloqueio)' : 'var(--sucesso)';
   return (
     <div className="cartao cartao-personagem">
-      <div className="avatar">{personagem.estagio.charAt(0)}</div>
+      <div className="avatar">
+        <Sprite estagio={personagem.estagio} equipados={equipados} tamanho={64} />
+      </div>
       <div className="personagem-info">
         <div className="personagem-titulo">
           <strong>Nível {personagem.nivel}</strong>
           <span className="texto-suave">
             {personagem.estagio}
-            {personagem.exausto ? ' · Exausto' : ''}
           </span>
+          {personagem.exausto && <span className="selo-texto bloqueio">Exausto</span>}
           <span className="moedas">🪙 {personagem.moedas}</span>
         </div>
-        <Barra rotulo="XP" valor={xp.atual} maximo={xp.custo} cor="var(--destaque)" />
-        <Barra rotulo="HP" valor={personagem.hp} maximo={100} cor={corDoHp} />
+        <BarraDeStatus rotulo="XP" valor={xp.atual} maximo={xp.custo} cor="var(--destaque)" />
+        <BarraDeStatus rotulo="HP" valor={personagem.hp} maximo={100} cor={corDoHp} />
       </div>
     </div>
   );
 }
 
-function Barra({ rotulo, valor, maximo, cor }: { rotulo: string; valor: number; maximo: number; cor: string }) {
+export function BarraDeStatus({ rotulo, valor, maximo, cor }: { rotulo: string; valor: number; maximo: number; cor: string }) {
   const porcentagem = Math.max(0, Math.min(100, (valor / maximo) * 100));
   return (
     <div className="barra">

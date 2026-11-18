@@ -118,6 +118,51 @@ export interface PerfilDeBloqueio extends EntradaDePerfil {
 // GET /limites
 export type MetaDiaria = AvisoDeMeta;
 
+// GET /missoes
+export interface Missao {
+  id: number;
+  periodo: 'DIARIA' | 'SEMANAL';
+  tipo: string;
+  titulo: string;
+  alvo: number;
+  progresso: number;
+  estado: 'ATIVA' | 'CONCLUIDA' | 'EXPIRADA';
+  recompensaXp: number;
+  recompensaMoedas: number;
+  inicio: string;
+  fim: string;
+}
+
+// GET /conquistas
+export interface Conquista {
+  codigo: string;
+  nome: string;
+  descricao: string;
+  obtida: boolean;
+  obtidaEm: string | null;
+}
+
+// GET /loja/itens
+export interface Item {
+  id: string;
+  nome: string;
+  tipo: 'COSMETICO' | 'POCAO';
+  espaco: 'CABECA' | 'ARMA' | 'CAPA' | null;
+  preco: number;
+  descricao: string;
+}
+
+// GET /inventario e respostas da loja
+export interface ItemDoInventario extends Item {
+  quantidade: number;
+  equipado: boolean;
+}
+export interface ResultadoDaLoja {
+  hp: number;
+  moedas: number;
+  inventario: ItemDoInventario[];
+}
+
 // GET /demo/relogio
 export interface RelogioDemo {
   agora: string;

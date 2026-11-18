@@ -9,12 +9,12 @@ import { agoraSimulado, useAgora } from './relogio';
 import { AppAberto } from './telas/AppAberto';
 import type { PropsDeTela } from './contexto';
 import { Bloqueios } from './telas/Bloqueios';
-import { EmBreve } from './telas/EmBreve';
 import { Estatisticas } from './telas/Estatisticas';
 import { Foco } from './telas/Foco';
 import { PausaConsciente } from './telas/PausaConsciente';
 import { Principal } from './telas/Principal';
-import type { Alarme, MotivoDeBloqueio, Personagem, SituacaoDoApp, Streak } from './tipos';
+import { Rpg } from './telas/Rpg';
+import type { Alarme, Conquista, Missao, MotivoDeBloqueio, Personagem, SituacaoDoApp, Streak } from './tipos';
 
 const INTERVALO_DE_CONSULTA_MS = 30 * 1000;
 
@@ -37,6 +37,7 @@ export function App() {
   const [apps, setApps] = useState<SituacaoDoApp[]>([]);
   const [personagem, setPersonagem] = useState<Personagem | null>(null);
   const [streak, setStreak] = useState<Streak | null>(null);
+  const [equipados, setEquipados] = useState<string[]>([]);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [alarme, setAlarme] = useState<Alarme | null>(null);
   const proximoToast = useRef(1);
@@ -65,11 +66,12 @@ export function App() {
 
   // Dados da tela Principal.
   useEffect(() => {
-    Promise.all([api.apps(), api.personagem(), api.streak()])
-      .then(([novosApps, novoPersonagem, novaStreak]) => {
+    Promise.all([api.apps(), api.personagem(), api.streak(), api.inventario()])
+      .then(([novosApps, novoPersonagem, novaStreak, loja]) => {
         setApps(novosApps);
         setPersonagem(novoPersonagem);
         setStreak(novaStreak);
+        setEquipados(loja.inventario.filter((item) => item.equipado).map((item) => item.id));
       })
       .catch(mostrarErro);
   }, [versao, mostrarErro]);
@@ -108,6 +110,48 @@ export function App() {
     }
     consultar();
     const id = setInterval(consultar, INTERVALO_DE_CONSULTA_MS);
+    return () => clearInterval(id);
+  }, [versao, mostrarToast]);
+
+  // Toasts de missão concluída e de conquista nova: compara com o que já tinha visto.
+  // Na primeira consulta só memoriza, para não anunciar o que veio do seed.
+  const missoesVistas = useRef<Set<number> | null>(null);
+  const conquistasVistas = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    function conferir() {
+      Promise.all([api.missoes(), api.conquistas()])
+        .then(([missoes, conquistas]) => {
+          anunciarMissoes([...missoes.diarias, ...missoes.semanais]);
+          anunciarConquistas(conquistas);
+        })
+        .catch(() => undefined);
+    }
+    function anunciarMissoes(missoes: Missao[]) {
+      const concluidas = missoes.filter((m) => m.estado === 'CONCLUIDA');
+      const vistas = missoesVistas.current;
+      if (vistas !== null) {
+        for (const missao of concluidas) {
+          if (!vistas.has(missao.id)) {
+            mostrarToast(`Missão concluída: +${missao.recompensaXp} XP e ${missao.recompensaMoedas} moedas`, 'sucesso');
+          }
+        }
+      }
+      missoesVistas.current = new Set([...(vistas ?? []), ...concluidas.map((m) => m.id)]);
+    }
+    function anunciarConquistas(conquistas: Conquista[]) {
+      const obtidas = conquistas.filter((c) => c.obtida);
+      const vistas = conquistasVistas.current;
+      if (vistas !== null) {
+        for (const conquista of obtidas) {
+          if (!vistas.has(conquista.codigo)) {
+            mostrarToast(`Conquista: ${conquista.nome}!`, 'sucesso');
+          }
+        }
+      }
+      conquistasVistas.current = new Set([...(vistas ?? []), ...obtidas.map((c) => c.codigo)]);
+    }
+    conferir();
+    const id = setInterval(conferir, INTERVALO_DE_CONSULTA_MS);
     return () => clearInterval(id);
   }, [versao, mostrarToast]);
 
@@ -208,6 +252,7 @@ export function App() {
             apps={apps}
             personagem={personagem}
             streak={streak}
+            equipados={equipados}
             aoAbrirApp={abrirApp}
             aoIniciarFoco={() => setAba('foco')}
           />
@@ -219,7 +264,7 @@ export function App() {
       case 'estatisticas':
         return <Estatisticas {...propsDeTela} />;
       case 'rpg':
-        return <EmBreve titulo="RPG" prompt="F3" />;
+        return <Rpg {...propsDeTela} />;
     }
   }
 

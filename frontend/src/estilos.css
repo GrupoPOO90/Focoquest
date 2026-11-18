@@ -253,15 +253,12 @@ h1 {
 
 .avatar {
   flex: none;
-  width: 60px;
-  height: 60px;
+  width: 64px;
+  height: 72px;
   display: grid;
   place-items: center;
   border-radius: 16px;
-  background: linear-gradient(135deg, var(--destaque), #6d4bb0);
-  color: #1a1124;
-  font-size: 26px;
-  font-weight: 800;
+  background: radial-gradient(circle at 50% 70%, rgba(187, 134, 252, 0.25), var(--tela) 70%);
 }
 
 .personagem-info {
@@ -1016,4 +1013,198 @@ select {
 
 .linha-botoes input[type='time'] {
   flex: 0 0 96px;
+}
+
+/* ---------- RPG (F3) ---------- */
+.selo-texto.sucesso {
+  background: rgba(3, 218, 198, 0.15);
+  color: var(--sucesso);
+}
+
+.selo-texto.destaque {
+  background: rgba(187, 134, 252, 0.18);
+  color: var(--destaque);
+}
+
+.heroi {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+
+.heroi-sprite {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 120px;
+  height: 170px;
+  border-radius: 16px;
+  background: radial-gradient(circle at 50% 75%, rgba(187, 134, 252, 0.3), var(--tela) 70%);
+}
+
+.heroi-info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.heroi-titulo {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.heroi-titulo strong {
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.moedas.grande {
+  margin-left: 0;
+  font-size: 14px;
+}
+
+.missao {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.missao.concluida,
+.missao.expirada {
+  opacity: 0.5;
+}
+
+.missao-topo,
+.missao-rodape {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.missao-topo strong {
+  font-size: 14px;
+}
+
+.recompensa {
+  color: var(--aviso);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.grade-conquistas {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.conquista {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 6px;
+  border-radius: 14px;
+  background: var(--cartao);
+  border: 2px solid transparent;
+  opacity: 0.4;
+  filter: grayscale(1);
+}
+
+.conquista.obtida {
+  opacity: 1;
+  filter: none;
+  border-color: var(--aviso);
+  box-shadow: 0 0 16px rgba(255, 183, 77, 0.25);
+}
+
+.conquista.escolhida {
+  outline: 2px solid var(--destaque);
+}
+
+.conquista-icone {
+  font-size: 28px;
+}
+
+.conquista-nome {
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.detalhe-conquista p {
+  margin: 6px 0;
+  font-size: 13px;
+}
+
+.item-inventario {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.item-inventario .botao-secundario {
+  flex: none;
+  width: 92px;
+}
+
+.item-texto {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.item-icone {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--tela);
+}
+
+.item-icone.grande {
+  width: 72px;
+  height: 72px;
+}
+
+.grade-loja {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+.item-loja {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+}
+
+.item-loja strong {
+  font-size: 13px;
+}
+
+.preco {
+  color: var(--aviso);
+  font-weight: 800;
+  font-size: 13px;
+}
+
+.item-loja .botao-secundario {
+  width: 100%;
+  margin-top: 4px;
+}
+
+.motivo {
+  font-size: 11px;
+  color: var(--bloqueio);
 }

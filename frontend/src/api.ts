@@ -3,6 +3,10 @@ import type {
   Alarme,
   AppAberto,
   AvisoDeMeta,
+  Conquista,
+  Item,
+  Missao,
+  ResultadoDaLoja,
   EntradaDePerfil,
   EstatisticaDaSemana,
   MetaDiaria,
@@ -99,6 +103,17 @@ export const api = {
   editarAlarme: (id: number, mudanca: { horario?: string; ativo?: boolean }) =>
     chamar<Alarme>('PATCH', `/alarmes/${id}`, mudanca),
   removerAlarme: (id: number) => chamar<void>('DELETE', `/alarmes/${id}`),
+
+  // M4 — loja e inventário
+  itensDaLoja: () => chamar<Item[]>('GET', '/loja/itens'),
+  inventario: () => chamar<ResultadoDaLoja>('GET', '/inventario'),
+  comprar: (itemId: string) => chamar<ResultadoDaLoja>('POST', '/loja/comprar', { itemId }),
+  equipar: (itemId: string) => chamar<ResultadoDaLoja>('POST', `/inventario/${itemId}/equipar`),
+  usarPocao: (itemId: string) => chamar<ResultadoDaLoja>('POST', `/inventario/${itemId}/usar`),
+
+  // M5 — missões e conquistas
+  missoes: () => chamar<{ diarias: Missao[]; semanais: Missao[] }>('GET', '/missoes'),
+  conquistas: () => chamar<Conquista[]>('GET', '/conquistas'),
 
   relogioDemo: () => chamar<RelogioDemo>('GET', '/demo/relogio'),
   avancarRelogio: (minutos: number) =>
