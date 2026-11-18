@@ -51,13 +51,72 @@ export interface AvisoDeMeta {
   status: 'OK' | 'AVISO' | 'ESTOURADO';
 }
 
-// GET /alarmes/pendentes
+// GET /alarmes, /alarmes/pendentes
 export interface Alarme {
   id: number;
   appId: string;
   horario: string;
   ativo: boolean;
+  ultimoDisparo: string | null;
 }
+
+// GET /alarmes/sugestoes
+export interface SugestaoDeAlarme {
+  appId: string;
+  faixa: string;
+  dias: number;
+  horarioSugerido: string;
+}
+
+// GET /estatisticas/semana
+export interface EstatisticaDaSemana {
+  inicio: string;
+  fim: string;
+  dias: { dia: string; minutos: number }[];
+  total: number;
+  totalAnterior: number;
+  variacaoPercentual: number | null;
+}
+
+// GET /estatisticas/apps
+export interface UsoDoApp {
+  appId: string;
+  nome: string;
+  minutos: number;
+}
+
+// GET /foco/atual, POST /foco ...
+export type ModoDeFoco = 'POMODORO_25' | 'POMODORO_50';
+export interface SessaoDeFoco {
+  id: number;
+  modo: ModoDeFoco;
+  nomeDoModo: string;
+  estado: 'FOCO' | 'PAUSA' | 'CONCLUIDA' | 'INTERROMPIDA';
+  inicio: string;
+  inicioDaPausa: string | null;
+  encerradaEm: string | null;
+  minutosDeFoco: number;
+  fimPrevisto: string | null;
+}
+
+// GET /perfis-bloqueio
+export interface EntradaDePerfil {
+  nome: string;
+  apps: string[];
+  diasDaSemana: number[]; // 0 = domingo
+  inicio: string;
+  fim: string;
+}
+export interface PerfilDeBloqueio extends EntradaDePerfil {
+  id: number;
+  ativo: boolean;
+  bloqueandoAgora: boolean;
+  pausadoAte: string | null;
+  pausasRestantesHoje: number;
+}
+
+// GET /limites
+export type MetaDiaria = AvisoDeMeta;
 
 // GET /demo/relogio
 export interface RelogioDemo {

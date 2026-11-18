@@ -3,10 +3,18 @@ import type {
   Alarme,
   AppAberto,
   AvisoDeMeta,
+  EntradaDePerfil,
+  EstatisticaDaSemana,
+  MetaDiaria,
+  ModoDeFoco,
+  PerfilDeBloqueio,
   Personagem,
   RelogioDemo,
+  SessaoDeFoco,
   SituacaoDoApp,
   Streak,
+  SugestaoDeAlarme,
+  UsoDoApp,
 } from './tipos';
 
 // Erro no formato do backend: { erro: 'CODIGO', mensagem, ...dados }.
@@ -53,6 +61,44 @@ export const api = {
   streak: () => chamar<Streak>('GET', '/streak'),
   avisosDeMeta: () => chamar<AvisoDeMeta[]>('GET', '/limites/avisos'),
   alarmesPendentes: () => chamar<Alarme[]>('GET', '/alarmes/pendentes'),
+
+  // M3 — foco
+  focoAtual: () => chamar<SessaoDeFoco | undefined>('GET', '/foco/atual'),
+  iniciarFoco: (modo: ModoDeFoco) => chamar<SessaoDeFoco>('POST', '/foco', { modo }),
+  concluirBloco: (id: number) => chamar<SessaoDeFoco>('POST', `/foco/${id}/concluir-bloco`),
+  interromperFoco: (id: number) => chamar<SessaoDeFoco>('POST', `/foco/${id}/interromper`),
+  encerrarPausa: (id: number) => chamar<SessaoDeFoco>('POST', `/foco/${id}/encerrar-pausa`),
+
+  // M3 — metas diárias
+  metas: () => chamar<MetaDiaria[]>('GET', '/limites'),
+  definirMeta: (appId: string, minutos: number) =>
+    chamar<MetaDiaria>('PUT', `/limites/${appId}`, { minutos }),
+  removerMeta: (appId: string) => chamar<void>('DELETE', `/limites/${appId}`),
+
+  // M2 — perfis de bloqueio
+  perfis: () => chamar<PerfilDeBloqueio[]>('GET', '/perfis-bloqueio'),
+  criarPerfil: (perfil: EntradaDePerfil) =>
+    chamar<PerfilDeBloqueio>('POST', '/perfis-bloqueio', perfil),
+  editarPerfil: (id: number, perfil: EntradaDePerfil) =>
+    chamar<PerfilDeBloqueio>('PUT', `/perfis-bloqueio/${id}`, perfil),
+  definirPerfilAtivo: (id: number, ativo: boolean) =>
+    chamar<PerfilDeBloqueio>('PATCH', `/perfis-bloqueio/${id}/ativo`, { ativo }),
+  removerPerfil: (id: number) => chamar<void>('DELETE', `/perfis-bloqueio/${id}`),
+  pausarPerfil: (id: number, minutos: number) =>
+    chamar<{ ate: string }>('POST', `/perfis-bloqueio/${id}/pausar`, { minutos }),
+
+  // M1 — estatísticas e alarmes
+  semana: (semanasAtras: number) =>
+    chamar<EstatisticaDaSemana>('GET', `/estatisticas/semana?semanasAtras=${semanasAtras}`),
+  usoPorApp: (periodo: 'hoje' | 'semana') =>
+    chamar<UsoDoApp[]>('GET', `/estatisticas/apps?periodo=${periodo}`),
+  sugestoesDeAlarme: () => chamar<SugestaoDeAlarme[]>('GET', '/alarmes/sugestoes'),
+  alarmes: () => chamar<Alarme[]>('GET', '/alarmes'),
+  criarAlarme: (appId: string, horario: string) =>
+    chamar<Alarme>('POST', '/alarmes', { appId, horario }),
+  editarAlarme: (id: number, mudanca: { horario?: string; ativo?: boolean }) =>
+    chamar<Alarme>('PATCH', `/alarmes/${id}`, mudanca),
+  removerAlarme: (id: number) => chamar<void>('DELETE', `/alarmes/${id}`),
 
   relogioDemo: () => chamar<RelogioDemo>('GET', '/demo/relogio'),
   avancarRelogio: (minutos: number) =>

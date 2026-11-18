@@ -7,7 +7,11 @@ import { BarraDemo } from './componentes/BarraDemo';
 import { Celular, type Aba } from './componentes/Celular';
 import { agoraSimulado, useAgora } from './relogio';
 import { AppAberto } from './telas/AppAberto';
+import type { PropsDeTela } from './contexto';
+import { Bloqueios } from './telas/Bloqueios';
 import { EmBreve } from './telas/EmBreve';
+import { Estatisticas } from './telas/Estatisticas';
+import { Foco } from './telas/Foco';
 import { PausaConsciente } from './telas/PausaConsciente';
 import { Principal } from './telas/Principal';
 import type { Alarme, MotivoDeBloqueio, Personagem, SituacaoDoApp, Streak } from './tipos';
@@ -189,6 +193,14 @@ export function App() {
         />
       );
     }
+    const propsDeTela: PropsDeTela = {
+      agora,
+      versao,
+      recarregar,
+      avisar: mostrarToast,
+      mostrarErro,
+      apps,
+    };
     switch (aba) {
       case 'principal':
         return (
@@ -201,11 +213,11 @@ export function App() {
           />
         );
       case 'foco':
-        return <EmBreve titulo="Tempo de foco" prompt="F2" />;
+        return <Foco {...propsDeTela} />;
       case 'bloqueios':
-        return <EmBreve titulo="Bloqueios" prompt="F2" />;
+        return <Bloqueios {...propsDeTela} />;
       case 'estatisticas':
-        return <EmBreve titulo="Estatísticas" prompt="F2" />;
+        return <Estatisticas {...propsDeTela} />;
       case 'rpg':
         return <EmBreve titulo="RPG" prompt="F3" />;
     }

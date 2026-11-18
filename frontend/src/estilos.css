@@ -584,3 +584,436 @@ h1 {
   text-align: center;
   min-height: 100%;
 }
+
+/* ---------- Controles comuns (F2) ---------- */
+h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.titulo-secao {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 6px;
+}
+
+.link {
+  color: var(--destaque);
+  font-weight: 600;
+  font-size: 13px;
+  padding: 4px 0;
+}
+
+.vazio {
+  margin: 6px 0 0;
+  color: var(--textoSuave);
+  font-size: 13px;
+}
+
+.interruptor {
+  flex: none;
+  position: relative;
+  width: 46px;
+  height: 26px;
+  border-radius: 13px;
+  background: #4a4a5e;
+  transition: background 0.2s;
+}
+
+.interruptor.ligado {
+  background: var(--destaque);
+}
+
+.interruptor-bolinha {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--texto);
+  transition: transform 0.2s;
+}
+
+.interruptor.ligado .interruptor-bolinha {
+  transform: translateX(20px);
+}
+
+.segmentos {
+  display: flex;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--cartao);
+}
+
+.segmento {
+  flex: 1;
+  padding: 8px;
+  border-radius: 9px;
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--textoSuave);
+}
+
+.segmento.ativo {
+  background: var(--destaque);
+  color: #1a1124;
+}
+
+.linha-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.chip {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid #4a4a5e;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.chip.ativo {
+  border-color: var(--destaque);
+  background: rgba(187, 134, 252, 0.18);
+  color: var(--destaque);
+}
+
+.linha-botoes {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.linha-botoes > * {
+  flex: 1;
+}
+
+.botao-secundario {
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--tela);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.botao-secundario.destaque {
+  background: var(--destaque);
+  color: #1a1124;
+}
+
+.botao-secundario.perigo {
+  color: var(--bloqueio);
+}
+
+.campo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--textoSuave);
+}
+
+.linha-campos {
+  display: flex;
+  gap: 10px;
+}
+
+.linha-campos .campo {
+  flex: 1;
+}
+
+input,
+select {
+  font: inherit;
+  color: var(--texto);
+  background: var(--cartao);
+  border: 1px solid #4a4a5e;
+  border-radius: 10px;
+  padding: 9px 10px;
+  color-scheme: dark;
+  min-width: 0;
+}
+
+.cartao input,
+.cartao select {
+  background: var(--tela);
+}
+
+/* ---------- Foco ---------- */
+.modos {
+  display: flex;
+  gap: 10px;
+}
+
+.modo {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+  border: 2px solid transparent;
+}
+
+.modo strong {
+  font-size: 22px;
+  font-weight: 800;
+}
+
+.modo.ativo {
+  border-color: var(--destaque);
+}
+
+.modo-xp {
+  color: var(--destaque);
+  font-weight: 800;
+  font-size: 13px;
+}
+
+.timer {
+  position: relative;
+  align-self: center;
+  width: 220px;
+  height: 220px;
+}
+
+.timer-texto {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.timer-rotulo {
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: 13px;
+}
+
+.timer-tempo {
+  font-size: 46px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.foco-xp {
+  margin: 0;
+  text-align: center;
+  color: var(--destaque);
+  font-weight: 600;
+}
+
+.confirmacao p {
+  margin: 0 0 10px;
+  font-size: 14px;
+}
+
+.mini-apps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.mini-app {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 800;
+  outline: 2px solid var(--bloqueio);
+}
+
+/* ---------- Bloqueios ---------- */
+.perfil,
+.meta {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.perfil-topo,
+.meta-topo,
+.alarme-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.perfil-topo > div,
+.alarme-topo > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.perfil-selos {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.selo-texto {
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.selo-texto.bloqueio {
+  background: rgba(207, 102, 121, 0.18);
+  color: var(--bloqueio);
+}
+
+.selo-texto.aviso {
+  background: rgba(255, 183, 77, 0.18);
+  color: var(--aviso);
+}
+
+.perfil-apps {
+  font-size: 11px;
+  color: var(--textoSuave);
+}
+
+.perfil-pausa {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.meta-valor {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.meta .barra-trilho {
+  flex: none;
+}
+
+.seletor-minutos {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.minutos-livres {
+  width: 70px;
+}
+
+/* ---------- Estatísticas ---------- */
+.resumo-foco {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.navegacao-semana {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.seta {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: var(--tela);
+  font-size: 18px;
+}
+
+.total-linha {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.total-foco {
+  font-size: 30px;
+  font-weight: 800;
+}
+
+.variacao {
+  font-weight: 800;
+  font-size: 14px;
+}
+
+.variacao.positiva {
+  color: var(--sucesso);
+}
+
+.variacao.negativa {
+  color: var(--bloqueio);
+}
+
+.variacao.neutra {
+  color: var(--textoSuave);
+}
+
+.grafico {
+  margin-top: 8px;
+}
+
+.ranking {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ranking-linha {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.ranking-posicao {
+  width: 14px;
+  color: var(--textoSuave);
+  font-weight: 800;
+}
+
+.ranking-nome {
+  width: 76px;
+}
+
+.ranking-minutos {
+  width: 64px;
+  text-align: right;
+  color: var(--textoSuave);
+  font-variant-numeric: tabular-nums;
+}
+
+.sugestao,
+.alarme {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border: 1px solid transparent;
+}
+
+.sugestao {
+  border-color: var(--aviso);
+}
+
+.sugestao p {
+  margin: 4px 0 0;
+  line-height: 1.45;
+}
+
+.linha-botoes input[type='time'] {
+  flex: 0 0 96px;
+}
