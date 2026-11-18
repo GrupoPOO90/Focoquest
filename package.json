@@ -3,8 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "concurrently -n api -c blue \"npm --prefix backend run dev\"",
-    "dev:demo": "concurrently -n api -c blue \"DEMO=true npm --prefix backend run dev\"",
+    "dev": "concurrently -n api,web -c blue,magenta \"npm --prefix backend run dev\" \"npm --prefix frontend run dev\"",
+    "dev:demo": "concurrently -n api,web -c blue,magenta \"DEMO=true npm --prefix backend run dev\" \"npm --prefix frontend run dev\"",
     "test": "npm --prefix backend test",
     "db:reset": "npm --prefix backend run db:reset"
   },
