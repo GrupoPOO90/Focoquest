@@ -77,6 +77,7 @@ import {
 import { RepositorioDeMissoes } from './m5-missoes/RepositorioDeMissoes.js';
 import { criarRotasDeConquistas, criarRotasDeMissoes } from './m5-missoes/rotas.js';
 import { ServicoDeMissoes } from './m5-missoes/ServicoDeMissoes.js';
+import { rodarSeed } from './seed.js';
 
 // ---------- Configuração (variáveis de ambiente) ----------
 const porta = Number(process.env.PORT ?? 3333);
@@ -90,6 +91,15 @@ const inicioDaDemo = lerInicioDaDemo(process.env.DEMO_INICIO, new RelogioSistema
 const relogioDemo = new RelogioAcelerado(inicioDaDemo);
 const relogio: Relogio = demo ? relogioDemo : new RelogioSistema();
 const avisoDaDemo = demo ? avisoDeFimDeSemana(inicioDaDemo) : null;
+
+// A primeira execução de `npm run dev` também precisa dos dados que o usuário fixo usa.
+// Só inicializa um banco sem usuários; bancos existentes nunca são apagados nem resemeados.
+const bancoSemUsuarios = banco.prepare('SELECT 1 FROM usuarios LIMIT 1').get() === undefined;
+if (bancoSemUsuarios) {
+  rodarSeed(banco, relogio.agora());
+  console.log('Banco vazio inicializado com os dados do FocoQuest.');
+}
+
 const barramento = new BarramentoDeEventos();
 const agendador = new AgendadorDiario(relogio, barramento);
 const rotas: Router[] = [];
