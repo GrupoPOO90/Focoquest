@@ -82,12 +82,7 @@ export class ServicoDeUsoDeApps {
     const decisao = this.decidir(usuarioId, app, agora);
 
     if (decisao.bloqueado) {
-      const motivo = this.motivoObrigatorio(decisao);
-      const tentativaId = this.tentativas.registrar(usuarioId, app.id, motivo);
-      throw new ErroDeDominio('APP_BLOQUEADO', `${app.nome} está bloqueado agora.`, {
-        motivo,
-        tentativaId,
-      });
+      throw this.registrarTentativa(usuarioId, app, decisao);
     }
 
     const aberta = this.sessoes.buscarAberta(usuarioId);
@@ -127,6 +122,21 @@ export class ServicoDeUsoDeApps {
       throw new ErroDeDominio('NAO_ENCONTRADO', 'App não encontrado.');
     }
     return app;
+  }
+
+  // RN08: registra a tentativa (para a pausa consciente) e devolve o erro APP_BLOQUEADO,
+  // que leva o motivo e o id da tentativa para a tela.
+  private registrarTentativa(
+    usuarioId: number,
+    app: Aplicativo,
+    decisao: DecisaoDeBloqueio,
+  ): ErroDeDominio {
+    const motivo = this.motivoObrigatorio(decisao);
+    const tentativaId = this.tentativas.registrar(usuarioId, app.id, motivo);
+    return new ErroDeDominio('APP_BLOQUEADO', `${app.nome} está bloqueado agora.`, {
+      motivo,
+      tentativaId,
+    });
   }
 
   // Um bloqueio sem motivo é defeito do Bloqueador, não do usuário.

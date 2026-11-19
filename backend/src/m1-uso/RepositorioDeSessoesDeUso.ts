@@ -29,8 +29,9 @@ export class RepositorioDeSessoesDeUso {
 
   // Grava o fim de uma sessão que foi fechada pelo método SessaoDeUso.fechar.
   salvarFim(sessao: SessaoDeUso): void {
-    const fim = sessao.fim === null ? null : sessao.fim.toISOString();
-    this.banco.prepare('UPDATE sessoes_uso SET fim = ? WHERE id = ?').run(fim, sessao.id);
+    const fim = sessao.getFim();
+    const fimEmTexto = fim === null ? null : fim.toISOString();
+    this.banco.prepare('UPDATE sessoes_uso SET fim = ? WHERE id = ?').run(fimEmTexto, sessao.id);
   }
 
   buscarPorId(id: number): SessaoDeUso | null {

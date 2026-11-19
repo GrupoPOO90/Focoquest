@@ -22,32 +22,20 @@ export class BloqueadorComposto implements Bloqueador {
     this.bloqueadores.push(bloqueador);
   }
 
+  // Pergunta a todas as regras e junta as respostas numa decisão só.
   avaliar(usuarioId: number, appId: string, instante: Date): DecisaoDeBloqueio {
     // RN07: apps essenciais (Telefone, Mensagens) nunca são bloqueados.
     if (this.appsEssenciais.includes(appId)) {
       return { bloqueado: false };
     }
-
-    let escolhida: DecisaoDeBloqueio | null = null;
-    let aviso: boolean | undefined;
-    let minutosRestantes: number | undefined;
-
+    const decisoes: DecisaoDeBloqueio[] = [];
     for (const bloqueador of this.bloqueadores) {
-      const decisao = bloqueador.avaliar(usuarioId, appId, instante);
-      // Aviso e minutos restantes (da meta) são repassados mesmo sem bloqueio.
-      if (decisao.aviso) {
-        aviso = true;
-      }
-      if (decisao.minutosRestantes !== undefined) {
-        if (minutosRestantes === undefined || decisao.minutosRestantes < minutosRestantes) {
-          minutosRestantes = decisao.minutosRestantes;
-        }
-      }
-      if (decisao.bloqueado && (escolhida === null || temPrioridade(decisao, escolhida))) {
-        escolhida = decisao;
-      }
+      decisoes.push(bloqueador.avaliar(usuarioId, appId, instante));
     }
-
+    // RN09: aviso e minutos restantes da meta são repassados mesmo quando nada bloqueia.
+    const aviso = algumAviso(decisoes);
+    const minutosRestantes = menorRestante(decisoes);
+    const escolhida = maisPrioritaria(decisoes);
     if (escolhida === null) {
       return { bloqueado: false, aviso, minutosRestantes };
     }
@@ -59,6 +47,39 @@ export class BloqueadorComposto implements Bloqueador {
       minutosRestantes,
     };
   }
+}
+
+// true se alguma regra avisou; undefined se nenhuma (o campo é opcional).
+function algumAviso(decisoes: DecisaoDeBloqueio[]): boolean | undefined {
+  for (const decisao of decisoes) {
+    if (decisao.aviso) {
+      return true;
+    }
+  }
+  return undefined;
+}
+
+// Com mais de uma meta, vale a que tem menos minutos sobrando.
+function menorRestante(decisoes: DecisaoDeBloqueio[]): number | undefined {
+  let menor: number | undefined;
+  for (const decisao of decisoes) {
+    const restante = decisao.minutosRestantes;
+    if (restante !== undefined && (menor === undefined || restante < menor)) {
+      menor = restante;
+    }
+  }
+  return menor;
+}
+
+// RN07: entre as regras que bloqueiam, vale o motivo de maior prioridade (foco > agenda > meta).
+function maisPrioritaria(decisoes: DecisaoDeBloqueio[]): DecisaoDeBloqueio | null {
+  let escolhida: DecisaoDeBloqueio | null = null;
+  for (const decisao of decisoes) {
+    if (decisao.bloqueado && (escolhida === null || temPrioridade(decisao, escolhida))) {
+      escolhida = decisao;
+    }
+  }
+  return escolhida;
 }
 
 // A decisão "nova" tem motivo mais importante que a "atual"?

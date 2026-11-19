@@ -29,17 +29,29 @@ DEMO_INICIO=2026-11-30T08:50 npm run demo   # data e hora fixas
 
 O roteiro precisa de um dia útil: se `DEMO_INICIO` cair num sábado ou domingo, o terminal avisa, porque o perfil Estudo só bloqueia de segunda a sexta.
 
+`npm run demo` é o mesmo que rodar `npm run db:reset` e depois `npm run dev:demo`. Para continuar uma demo sem perder os dados, rode só `npm run dev:demo`. A barra de demo, acima do celular, adianta o relógio em +5 min, +1 h ou +1 dia.
+
 ## Outros comandos
 
 ```bash
 npm run dev        # API + frontend com o relógio real
 npm run dev:demo   # API + frontend com o relógio de demo (sem recriar o banco)
 npm run db:reset   # só recria o banco (o histórico vai até DEMO_INICIO)
-npm test           # testes do backend
 ```
+
+## Testes
+
+```bash
+npm test                                   # todos os testes do backend
+npm --prefix backend run test:cobertura    # com relatório de cobertura (backend/coverage/)
+npm --prefix backend run lint              # ESLint e checagem de tipos
+```
+
+Cada `describe` começa pelo ID da regra (`RN11 — SessaoDeFoco`), então a saída do `npm test` é uma lista das regras de negócio testadas.
 
 ## Documentação
 
 - [Especificação](docs/ESPECIFICACAO.md): regras de negócio, rotas, telas e decisões.
 - [Prompts](docs/PROMPTS.md): a sequência de tarefas da implementação.
+- [Arquitetura](docs/ARQUITETURA.md): como o backend funciona, onde está cada conceito de POO e por onde começar a ler.
 - [Decisões](docs/DECISOES.md): escolhas feitas durante a implementação.

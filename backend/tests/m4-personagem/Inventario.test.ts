@@ -1,7 +1,7 @@
 // M4 — RN16, RN17: itens, inventário, equipar e poção.
 import { describe, expect, it } from 'vitest';
 import { Inventario } from '../../src/m4-personagem/Inventario.js';
-import { Item, ItemCosmetico, Pocao } from '../../src/m4-personagem/Item.js';
+import { criarItem, Item, ItemCosmetico, Pocao } from '../../src/m4-personagem/Item.js';
 import { Personagem } from '../../src/m4-personagem/Personagem.js';
 
 const CHAPEU = new ItemCosmetico('chapeu', 'Chapéu', 30, 'CABECA');
@@ -98,5 +98,38 @@ describe('RN16, RN17 — Pocao', () => {
       expect.objectContaining({ codigo: 'HP_CHEIO' }),
     );
     expect(inventario.itens()[0].quantidade).toBe(1);
+  });
+});
+
+describe('RN16, RN17 — casos de erro do inventário', () => {
+  it('usar como poção um item que não é poção → ENTRADA_INVALIDA', () => {
+    const inventario = new Inventario(1, []);
+    inventario.adicionar(CHAPEU);
+    expect(() => inventario.usarPocao('chapeu', personagemCom(50))).toThrow(
+      expect.objectContaining({ codigo: 'ENTRADA_INVALIDA' }),
+    );
+  });
+
+  it('usar a última poção a tira do inventário; a próxima vez é SEM_ITEM', () => {
+    const inventario = new Inventario(1, []);
+    inventario.adicionar(POCAO);
+    inventario.usarPocao('pocao', personagemCom(50));
+    expect(inventario.itens()).toEqual([]);
+    expect(() => inventario.usarPocao('pocao', personagemCom(50))).toThrow(
+      expect.objectContaining({ codigo: 'SEM_ITEM' }),
+    );
+  });
+});
+
+describe('RN17 — criarItem (a partir de uma linha do banco)', () => {
+  it('cria a classe certa para cada tipo', () => {
+    expect(criarItem('pocao', 'Poção', 'POCAO', null, 35)).toBeInstanceOf(Pocao);
+    expect(criarItem('chapeu', 'Chapéu', 'COSMETICO', 'CABECA', 30)).toBeInstanceOf(ItemCosmetico);
+  });
+
+  it('cosmético sem espaço → ENTRADA_INVALIDA', () => {
+    expect(() => criarItem('chapeu', 'Chapéu', 'COSMETICO', null, 30)).toThrow(
+      expect.objectContaining({ codigo: 'ENTRADA_INVALIDA' }),
+    );
   });
 });

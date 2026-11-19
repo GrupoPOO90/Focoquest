@@ -21,13 +21,13 @@ describe('RN08 — TentativaBloqueada + PausaConsciente', () => {
     expect(() => tentativa.ignorar(depois(9), politica)).toThrow(
       expect.objectContaining({ codigo: 'PAUSA_INCOMPLETA' }),
     );
-    expect(tentativa.ignoradaEm).toBeNull();
+    expect(tentativa.getIgnoradaEm()).toBeNull();
   });
 
   it('com 10 s libera por 5 minutos', () => {
     const tentativa = novaTentativa();
     tentativa.ignorar(depois(10), politica);
-    expect(tentativa.liberadoAte?.toISOString()).toBe(depois(10 + 5 * 60).toISOString());
+    expect(tentativa.getLiberadoAte()?.toISOString()).toBe(depois(10 + 5 * 60).toISOString());
   });
 
   it('ignorar de novo → TENTATIVA_JA_USADA', () => {

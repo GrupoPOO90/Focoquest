@@ -1,7 +1,7 @@
 // M4 — RN14, RN16: recompensas aplicadas pelos eventos, conferidas pela API.
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
-import { DiaCumprido, MissaoConcluida } from '../../src/comum/eventos.js';
+import { DiaCumprido, DiaVirou, MissaoConcluida } from '../../src/comum/eventos.js';
 import { montarSistema } from '../apoio/sistema.js';
 
 const QUA_10_00 = '2026-11-18T13:00:00Z';
@@ -69,5 +69,14 @@ describe('RN14 — recompensa de missão', () => {
     barramento.publicar(new MissaoConcluida(1, 7, 40, 15));
     expect(servicoDePersonagem.consultar(1)).toMatchObject({ xpTotal: 40, moedas: 15 });
     expect(servicoDePersonagem.nivel(1)).toBe(1);
+  });
+});
+
+describe('RN14 — eventos sem usuário', () => {
+  it('DiaVirou não muda nenhum personagem', async () => {
+    const { app, barramento } = montarSistema('2026-11-18T13:00:00Z');
+    const antes = (await request(app).get('/api/personagem')).body;
+    barramento.publicar(new DiaVirou('2026-11-18', '2026-11-19'));
+    expect((await request(app).get('/api/personagem')).body).toEqual(antes);
   });
 });

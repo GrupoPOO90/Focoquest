@@ -58,7 +58,7 @@ export class ServicoDePausaConsciente implements RegistroDeTentativas {
       motivo: tentativa.motivo,
       ocorridaEm: tentativa.ocorridaEm,
       segundosRestantes: this.politica.segundosRestantes(tentativa, this.relogio.agora()),
-      liberadoAte: tentativa.liberadoAte,
+      liberadoAte: tentativa.getLiberadoAte(),
     };
   }
 

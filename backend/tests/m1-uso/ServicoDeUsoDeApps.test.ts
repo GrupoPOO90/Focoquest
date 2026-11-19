@@ -12,7 +12,7 @@ describe('RN02 — ServicoDeUsoDeApps', () => {
     const b = servico.abrir(1, 'tiktok');
 
     const sessaoA = sessoes.buscarPorId(a.sessaoUsoId);
-    expect(sessaoA?.fim?.toISOString()).toBe('2026-11-15T15:15:00.000Z');
+    expect(sessaoA?.getFim()?.toISOString()).toBe('2026-11-15T15:15:00.000Z');
     expect(sessoes.buscarAberta(1)?.id).toBe(b.sessaoUsoId);
   });
 

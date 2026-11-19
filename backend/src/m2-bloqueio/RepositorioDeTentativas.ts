@@ -45,7 +45,11 @@ export class RepositorioDeTentativas {
   salvar(tentativa: TentativaBloqueada): void {
     this.banco
       .prepare('UPDATE tentativas_bloqueadas SET ignorada_em = ?, liberado_ate = ? WHERE id = ?')
-      .run(paraTexto(tentativa.ignoradaEm), paraTexto(tentativa.liberadoAte), tentativa.id);
+      .run(
+        paraTexto(tentativa.getIgnoradaEm()),
+        paraTexto(tentativa.getLiberadoAte()),
+        tentativa.id,
+      );
   }
 
   // RN08: existe uma liberação deste app que ainda vale no instante?

@@ -94,3 +94,39 @@ describe('RN06 — PerfilDeBloqueio.pausar', () => {
     );
   });
 });
+
+describe('RN05 — PerfilDeBloqueio valida os dados', () => {
+  function criar(nome: string, apps: string[], dias: number[]): PerfilDeBloqueio {
+    return new PerfilDeBloqueio(
+      0,
+      1,
+      nome,
+      apps,
+      dias,
+      new JanelaHorario('08:00', '12:00'),
+      true,
+      [],
+    );
+  }
+
+  it('recusa nome vazio, perfil sem apps e perfil sem dias', () => {
+    const invalida = expect.objectContaining({ codigo: 'ENTRADA_INVALIDA' });
+    expect(() => criar('   ', ['instagram'], [1])).toThrow(invalida);
+    expect(() => criar('Estudo', [], [1])).toThrow(invalida);
+    expect(() => criar('Estudo', ['instagram'], [])).toThrow(invalida);
+  });
+
+  it('recusa dia da semana fora de 0 (domingo) a 6 (sábado)', () => {
+    const invalida = expect.objectContaining({ codigo: 'ENTRADA_INVALIDA' });
+    expect(() => criar('Estudo', ['instagram'], [7])).toThrow(invalida);
+    expect(() => criar('Estudo', ['instagram'], [-1])).toThrow(invalida);
+    expect(() => criar('Estudo', ['instagram'], [1.5])).toThrow(invalida);
+  });
+
+  it('tira espaços do nome, apps e dias repetidos, e ordena os dias', () => {
+    const dados = criar('  Estudo ', ['instagram', 'instagram', 'x'], [5, 1, 1]).dados();
+    expect(dados.nome).toBe('Estudo');
+    expect(dados.apps).toEqual(['instagram', 'x']);
+    expect(dados.diasDaSemana).toEqual([1, 5]);
+  });
+});

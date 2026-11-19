@@ -30,12 +30,7 @@ export class DetectorDeHorarioDePico {
     for (const [chave, dias] of diasPorFaixa) {
       const [appId, hora] = chave.split('|');
       const atual = melhorPorApp.get(appId);
-      // Vale a faixa com mais dias; no empate, a mais cedo.
-      if (
-        atual === undefined ||
-        dias.size > atual.dias ||
-        (dias.size === atual.dias && hora < atual.faixa)
-      ) {
+      if (atual === undefined || ehMelhorFaixa(dias.size, hora, atual)) {
         melhorPorApp.set(appId, criarSugestao(appId, hora, dias.size));
       }
     }
@@ -65,6 +60,11 @@ export class DetectorDeHorarioDePico {
     }
     return resultado;
   }
+}
+
+// Vale a faixa com mais dias; no empate, a mais cedo.
+function ehMelhorFaixa(dias: number, hora: string, atual: SugestaoDeAlarme): boolean {
+  return dias > atual.dias || (dias === atual.dias && hora < atual.faixa);
 }
 
 // RN04: o alarme é sugerido 5 minutos antes da faixa (a faixa das 00:00 vira 23:55).
