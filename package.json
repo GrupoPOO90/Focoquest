@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "demo": "npm run db:reset && npm run dev:demo",
     "dev": "concurrently -n api,web -c blue,magenta \"npm --prefix backend run dev\" \"npm --prefix frontend run dev\"",
     "dev:demo": "concurrently -n api,web -c blue,magenta \"DEMO=true npm --prefix backend run dev\" \"npm --prefix frontend run dev\"",
     "test": "npm --prefix backend test",

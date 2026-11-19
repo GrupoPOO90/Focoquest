@@ -37,9 +37,15 @@ export class RelogioFalso implements Relogio {
   }
 }
 
-// Relógio da demo: anda junto com a hora real, mas os botões da demo podem adiantá-lo.
+// Relógio da demo: anda na velocidade da hora real, mas começa no instante pedido (DEMO_INICIO)
+// e os botões da demo podem adiantá-lo.
 export class RelogioAcelerado implements Relogio {
-  private adiantamentoMs = 0;
+  private adiantamentoMs: number;
+
+  // Sem inicio, começa na hora real.
+  constructor(inicio?: Date) {
+    this.adiantamentoMs = inicio === undefined ? 0 : inicio.getTime() - Date.now();
+  }
 
   agora(): Date {
     return new Date(Date.now() + this.adiantamentoMs);

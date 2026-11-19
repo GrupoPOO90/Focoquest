@@ -17,6 +17,7 @@ import { criarApp } from './app.js';
 import { abrirBanco, CAMINHO_PADRAO } from './comum/banco.js';
 import { BarramentoDeEventos, DiaVirou, PausaIgnorada } from './comum/eventos.js';
 import { Relogio } from './comum/interfaces.js';
+import { avisoDeFimDeSemana, lerInicioDaDemo, textoDoInicio } from './comum/inicioDaDemo.js';
 import { RelogioAcelerado, RelogioSistema } from './comum/relogio.js';
 import { criarRotasDemo } from './comum/rotasDemo.js';
 import { AgendadorDiario } from './m1-uso/AgendadorDiario.js';
@@ -84,8 +85,11 @@ const demo = process.env.DEMO === 'true';
 
 // ---------- Peças comuns ----------
 const banco = abrirBanco(caminhoDoBanco);
-const relogioDemo = new RelogioAcelerado();
+// Na demo, o relógio começa em DEMO_INICIO (padrão 08:50 de hoje), o mesmo instante usado pelo seed.
+const inicioDaDemo = lerInicioDaDemo(process.env.DEMO_INICIO, new RelogioSistema().agora());
+const relogioDemo = new RelogioAcelerado(inicioDaDemo);
 const relogio: Relogio = demo ? relogioDemo : new RelogioSistema();
+const avisoDaDemo = demo ? avisoDeFimDeSemana(inicioDaDemo) : null;
 const barramento = new BarramentoDeEventos();
 const agendador = new AgendadorDiario(relogio, barramento);
 const rotas: Router[] = [];
@@ -275,4 +279,10 @@ setInterval(() => agendador.verificar(), 30 * 1000);
 app.listen(porta, () => {
   console.log(`FocoQuest API em http://localhost:${porta}/api${demo ? ' (modo demo)' : ''}`);
   console.log(`Banco: ${caminhoDoBanco}`);
+  if (demo) {
+    console.log(`Relógio de demo começando em ${textoDoInicio(inicioDaDemo)} (DEMO_INICIO)`);
+  }
+  if (avisoDaDemo !== null) {
+    console.warn(avisoDaDemo);
+  }
 });
