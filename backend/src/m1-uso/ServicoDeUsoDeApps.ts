@@ -1,0 +1,153 @@
+// M1 — RN02, RN07: abre e fecha apps, perguntando antes ao Bloqueador se o app pode abrir.
+import { ErroDeDominio } from '../comum/erros.js';
+import {
+  Bloqueador,
+  DecisaoDeBloqueio,
+  MotivoDeBloqueio,
+  RegistroDeTentativas,
+  Relogio,
+} from '../comum/interfaces.js';
+import { Aplicativo, Categoria } from './Aplicativo.js';
+import { RepositorioDeApps } from './RepositorioDeApps.js';
+import { RepositorioDeSessoesDeUso } from './RepositorioDeSessoesDeUso.js';
+
+// Uma linha da tela inicial (GET /apps).
+export interface SituacaoDoApp {
+  id: string;
+  nome: string;
+  icone: string;
+  categoria: Categoria;
+  bloqueado: boolean;
+  motivo?: MotivoDeBloqueio;
+  aviso?: boolean;
+  minutosRestantes?: number;
+  aberto: boolean;
+}
+
+// Resposta de POST /apps/:appId/abrir.
+export interface AppAberto {
+  sessaoUsoId: number;
+  minutosRestantes?: number;
+  aviso?: boolean;
+}
+
+export class ServicoDeUsoDeApps {
+  private readonly apps: RepositorioDeApps;
+  private readonly sessoes: RepositorioDeSessoesDeUso;
+  private readonly relogio: Relogio;
+  private readonly bloqueador: Bloqueador;
+  private readonly tentativas: RegistroDeTentativas;
+
+  constructor(
+    apps: RepositorioDeApps,
+    sessoes: RepositorioDeSessoesDeUso,
+    relogio: Relogio,
+    bloqueador: Bloqueador,
+    tentativas: RegistroDeTentativas,
+  ) {
+    this.apps = apps;
+    this.sessoes = sessoes;
+    this.relogio = relogio;
+    this.bloqueador = bloqueador;
+    this.tentativas = tentativas;
+  }
+
+  // Cada app do catálogo com a situação dele agora.
+  listar(usuarioId: number): SituacaoDoApp[] {
+    const agora = this.relogio.agora();
+    const aberta = this.sessoes.buscarAberta(usuarioId);
+    const resultado: SituacaoDoApp[] = [];
+    for (const app of this.apps.listar()) {
+      const decisao = this.decidir(usuarioId, app, agora);
+      resultado.push({
+        id: app.id,
+        nome: app.nome,
+        icone: app.icone,
+        categoria: app.categoria,
+        bloqueado: decisao.bloqueado,
+        motivo: decisao.motivo,
+        aviso: decisao.aviso,
+        minutosRestantes: decisao.minutosRestantes,
+        aberto: aberta !== null && aberta.appId === app.id,
+      });
+    }
+    return resultado;
+  }
+
+  // RN07 + RN02: se o app estiver bloqueado, registra a tentativa (RN08) e lança APP_BLOQUEADO;
+  // senão fecha a sessão aberta e abre uma nova.
+  abrir(usuarioId: number, appId: string): AppAberto {
+    const app = this.buscarApp(appId);
+    const agora = this.relogio.agora();
+    const decisao = this.decidir(usuarioId, app, agora);
+
+    if (decisao.bloqueado) {
+      throw this.registrarTentativa(usuarioId, app, decisao);
+    }
+
+    const aberta = this.sessoes.buscarAberta(usuarioId);
+    // Abrir de novo o app que já está aberto continua a mesma sessão.
+    if (aberta !== null && aberta.appId === app.id) {
+      return this.respostaDeAbertura(aberta.id, decisao);
+    }
+    // RN02: só uma sessão aberta por usuário; abrir outro app fecha a anterior.
+    if (aberta !== null) {
+      aberta.fechar(agora);
+      this.sessoes.salvarFim(aberta);
+    }
+    const nova = this.sessoes.abrir(usuarioId, app.id, agora);
+    return this.respostaDeAbertura(nova.id, decisao);
+  }
+
+  fechar(usuarioId: number, sessaoId: number): void {
+    const sessao = this.sessoes.buscarPorId(sessaoId);
+    if (sessao === null || sessao.usuarioId !== usuarioId) {
+      throw new ErroDeDominio('NAO_ENCONTRADO', 'Sessão de uso não encontrada.');
+    }
+    sessao.fechar(this.relogio.agora());
+    this.sessoes.salvarFim(sessao);
+  }
+
+  // RN07: apps essenciais nunca são bloqueados, nem chegam a ser avaliados.
+  private decidir(usuarioId: number, app: Aplicativo, agora: Date): DecisaoDeBloqueio {
+    if (app.ehEssencial()) {
+      return { bloqueado: false };
+    }
+    return this.bloqueador.avaliar(usuarioId, app.id, agora);
+  }
+
+  private buscarApp(appId: string): Aplicativo {
+    const app = this.apps.buscar(appId);
+    if (app === null) {
+      throw new ErroDeDominio('NAO_ENCONTRADO', 'App não encontrado.');
+    }
+    return app;
+  }
+
+  // RN08: registra a tentativa (para a pausa consciente) e devolve o erro APP_BLOQUEADO,
+  // que leva o motivo e o id da tentativa para a tela.
+  private registrarTentativa(
+    usuarioId: number,
+    app: Aplicativo,
+    decisao: DecisaoDeBloqueio,
+  ): ErroDeDominio {
+    const motivo = this.motivoObrigatorio(decisao);
+    const tentativaId = this.tentativas.registrar(usuarioId, app.id, motivo);
+    return new ErroDeDominio('APP_BLOQUEADO', `${app.nome} está bloqueado agora.`, {
+      motivo,
+      tentativaId,
+    });
+  }
+
+  // Um bloqueio sem motivo é defeito do Bloqueador, não do usuário.
+  private motivoObrigatorio(decisao: DecisaoDeBloqueio): MotivoDeBloqueio {
+    if (decisao.motivo === undefined) {
+      throw new Error('O Bloqueador disse "bloqueado" sem informar o motivo.');
+    }
+    return decisao.motivo;
+  }
+
+  private respostaDeAbertura(sessaoUsoId: number, decisao: DecisaoDeBloqueio): AppAberto {
+    return { sessaoUsoId, minutosRestantes: decisao.minutosRestantes, aviso: decisao.aviso };
+  }
+}
