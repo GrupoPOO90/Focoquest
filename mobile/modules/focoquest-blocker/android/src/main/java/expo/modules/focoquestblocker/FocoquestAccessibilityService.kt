@@ -1,0 +1,314 @@
+package expo.modules.focoquestblocker
+
+import android.accessibilityservice.AccessibilityService
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.graphics.Typeface
+import android.os.Handler
+import android.os.Looper
+import android.os.CountDownTimer
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
+import android.view.accessibility.AccessibilityEvent
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URLEncoder
+import java.net.URL
+import java.util.concurrent.Executors
+
+class FocoquestAccessibilityService : AccessibilityService() {
+  companion object {
+    const val PREFERENCES = "focoquest_blocker"
+    const val KEY_API_BASE = "api_base"
+    const val KEY_MAPPINGS = "package_mappings"
+    private const val PAUSA_MS = 10_000L
+  }
+
+  private data class ApiReply(val status: Int, val body: JSONObject)
+  private data class Tentativa(val appId: String, val id: Long, val motivo: String)
+
+  private val worker = Executors.newSingleThreadExecutor()
+  private val mainHandler = Handler(Looper.getMainLooper())
+  @Volatile private var ultimoPacote: String? = null
+  private var sessaoUsoId: Long? = null
+  private var tentativaAtual: Tentativa? = null
+  private var overlay: View? = null
+  private var countdown: CountDownTimer? = null
+  private var avisoView: TextView? = null
+  private var liberarButton: Button? = null
+
+  override fun onServiceConnected() {
+    super.onServiceConnected()
+  }
+
+  override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+    if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+    val pacote = event.packageName?.toString() ?: return
+    if (pacote == ultimoPacote) return
+    ultimoPacote = pacote
+    worker.execute { processarMudancaDeApp(pacote) }
+  }
+
+  private fun processarMudancaDeApp(pacote: String) {
+    fecharSessaoAtual()
+    if (pacote == packageName) {
+      tentativaAtual = null
+      runOnMain { esconderOverlay() }
+      return
+    }
+
+    val appId = mapeamentoDePacotes()[pacote]
+    if (appId == null) {
+      tentativaAtual = null
+      runOnMain { esconderOverlay() }
+      return
+    }
+
+    val resposta = request("POST", "/apps/${segmento(appId)}/abrir")
+    if (ultimoPacote != pacote) return
+    if (resposta == null) {
+      tentativaAtual = null
+      runOnMain { esconderOverlay() }
+      return // Sem rede, deixa a pessoa continuar usando o app.
+    }
+    if (resposta.status == 423) {
+      val tentativaId = resposta.body.optLong("tentativaId", -1L)
+      if (tentativaId <= 0L) {
+        runOnMain { esconderOverlay() }
+        return
+      }
+      val motivo = resposta.body.optString("motivo", "AGENDA")
+      tentativaAtual = Tentativa(appId, tentativaId, motivo)
+      val label = try {
+        packageManager.getApplicationLabel(packageManager.getApplicationInfo(pacote, 0)).toString()
+      } catch (_: Exception) {
+        pacote
+      }
+      runOnMain { if (ultimoPacote == pacote) mostrarOverlay(label, motivo) }
+      return
+    }
+    if (resposta.status in 200..299) {
+      sessaoUsoId = resposta.body.optLong("sessaoUsoId").takeIf { it > 0L }
+      tentativaAtual = null
+      runOnMain { esconderOverlay() }
+    }
+  }
+
+  private fun fecharSessaoAtual() {
+    val id = sessaoUsoId ?: return
+    request("POST", "/usos/$id/fechar")
+    sessaoUsoId = null
+  }
+
+  private fun mapeamentoDePacotes(): Map<String, String> {
+    val raw = getSharedPreferences(PREFERENCES, MODE_PRIVATE).getString(KEY_MAPPINGS, "[]") ?: "[]"
+    return try {
+      val entries = JSONArray(raw)
+      buildMap {
+        for (index in 0 until entries.length()) {
+          val item = entries.optJSONObject(index) ?: continue
+          val packageName = item.optString("pacoteAndroid")
+          val appId = item.optString("appId")
+          if (packageName.isNotBlank() && appId.isNotBlank()) put(packageName, appId)
+        }
+      }
+    } catch (_: Exception) {
+      emptyMap()
+    }
+  }
+
+  private fun apiBase(): String? = getSharedPreferences(PREFERENCES, MODE_PRIVATE)
+    .getString(KEY_API_BASE, null)
+    ?.trimEnd('/')
+
+  private fun request(method: String, route: String, body: JSONObject? = null): ApiReply? {
+    val base = apiBase() ?: return null
+    var connection: HttpURLConnection? = null
+    return try {
+      connection = (URL(base + route).openConnection() as HttpURLConnection).apply {
+        requestMethod = method
+        connectTimeout = 2500
+        readTimeout = 2500
+        setRequestProperty("Accept", "application/json")
+        if (body != null) {
+          doOutput = true
+          setRequestProperty("Content-Type", "application/json; charset=utf-8")
+          outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+        }
+      }
+      val status = connection.responseCode
+      val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+      val content = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+      ApiReply(status, if (content.isBlank()) JSONObject() else JSONObject(content))
+    } catch (_: Exception) {
+      null
+    } finally {
+      connection?.disconnect()
+    }
+  }
+
+  private fun segmento(valor: String): String = URLEncoder.encode(valor, Charsets.UTF_8.name())
+
+  private fun mostrarOverlay(nomeApp: String, motivo: String) {
+    esconderOverlay()
+    val root = LinearLayout(this).apply {
+      orientation = LinearLayout.VERTICAL
+      gravity = Gravity.CENTER
+      setPadding(dp(28), dp(36), dp(28), dp(36))
+      setBackgroundColor(Color.rgb(15, 20, 27))
+      isClickable = true
+      isFocusable = true
+    }
+    val badge = texto("PAUSA CONSCIENTE", 13, Color.rgb(125, 211, 252), true)
+    val title = texto("Hora de voltar ao foco", 28, Color.WHITE, true).apply {
+      gravity = Gravity.CENTER
+      setPadding(0, dp(20), 0, dp(12))
+    }
+    val appText = texto(nomeApp, 18, Color.rgb(226, 232, 240), true).apply {
+      gravity = Gravity.CENTER
+    }
+    val reason = texto(textoDoMotivo(motivo), 15, Color.rgb(148, 163, 184), false).apply {
+      gravity = Gravity.CENTER
+      setPadding(0, dp(14), 0, dp(30))
+    }
+    val voltar = Button(this).apply {
+      text = "Voltar para o início"
+      setTextColor(Color.WHITE)
+      setBackgroundColor(Color.rgb(51, 65, 85))
+      setOnClickListener { performGlobalAction(GLOBAL_ACTION_HOME) }
+    }
+    val liberar = Button(this).apply {
+      text = "Respire por 10 segundos"
+      isEnabled = false
+      setTextColor(Color.WHITE)
+      setBackgroundColor(Color.rgb(37, 99, 235))
+      setOnClickListener { ignorarPausa() }
+    }
+    liberarButton = liberar
+    avisoView = texto("Se ainda quiser abrir, a liberação dura 5 minutos.", 13, Color.rgb(148, 163, 184), false).apply {
+      gravity = Gravity.CENTER
+      setPadding(0, dp(14), 0, 0)
+    }
+    root.addView(badge, parametrosConteudo())
+    root.addView(title, parametrosConteudo())
+    root.addView(appText, parametrosConteudo())
+    root.addView(reason, parametrosConteudo())
+    root.addView(voltar, parametrosBotao())
+    root.addView(liberar, parametrosBotao())
+    root.addView(avisoView, parametrosConteudo())
+
+    val params = WindowManager.LayoutParams(
+      WindowManager.LayoutParams.MATCH_PARENT,
+      WindowManager.LayoutParams.MATCH_PARENT,
+      WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+      WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+      PixelFormat.TRANSLUCENT,
+    ).apply { gravity = Gravity.CENTER }
+    try {
+      (getSystemService(WINDOW_SERVICE) as WindowManager).addView(root, params)
+      overlay = root
+      iniciarContagem()
+    } catch (_: Exception) {
+      overlay = null
+    }
+  }
+
+  private fun iniciarContagem() {
+    countdown?.cancel()
+    countdown = object : CountDownTimer(PAUSA_MS, 1000L) {
+      override fun onTick(millisUntilFinished: Long) {
+        liberarButton?.text = "Respire por ${((millisUntilFinished + 999) / 1000)} segundos"
+      }
+
+      override fun onFinish() {
+        liberarButton?.isEnabled = true
+        liberarButton?.text = "Abrir por 5 minutos"
+        avisoView?.text = "Você decide. A pausa será liberada pelo FocoQuest."
+      }
+    }.start()
+  }
+
+  private fun ignorarPausa() {
+    val tentativa = tentativaAtual ?: return
+    liberarButton?.isEnabled = false
+    avisoView?.text = "Confirmando a liberação…"
+    worker.execute {
+      var resposta = request("POST", "/tentativas/${tentativa.id}/ignorar")
+      if (resposta?.status == 422 && resposta.body.optString("erro") == "PAUSA_INCOMPLETA") {
+        Thread.sleep(1100)
+        resposta = request("POST", "/tentativas/${tentativa.id}/ignorar")
+      }
+      if (resposta != null && resposta.status in 200..299) {
+        val abertura = request("POST", "/apps/${segmento(tentativa.appId)}/abrir")
+        if (abertura != null && abertura.status in 200..299) {
+          sessaoUsoId = abertura.body.optLong("sessaoUsoId").takeIf { it > 0L }
+          tentativaAtual = null
+          runOnMain { esconderOverlay() }
+          return@execute
+        }
+      }
+      runOnMain {
+        liberarButton?.isEnabled = true
+        avisoView?.text = "Não foi possível liberar agora. Confira a conexão e tente novamente."
+      }
+    }
+  }
+
+  private fun esconderOverlay() {
+    countdown?.cancel()
+    countdown = null
+    val current = overlay ?: return
+    try {
+      (getSystemService(WINDOW_SERVICE) as WindowManager).removeView(current)
+    } catch (_: Exception) {
+      // A tela já foi removida pelo Android.
+    }
+    overlay = null
+    avisoView = null
+    liberarButton = null
+  }
+
+  private fun texto(text: String, size: Int, color: Int, bold: Boolean): TextView = TextView(this).apply {
+    this.text = text
+    textSize = size.toFloat()
+    setTextColor(color)
+    if (bold) typeface = Typeface.DEFAULT_BOLD
+  }
+
+  private fun parametrosConteudo() = LinearLayout.LayoutParams(
+    LinearLayout.LayoutParams.MATCH_PARENT,
+    LinearLayout.LayoutParams.WRAP_CONTENT,
+  )
+
+  private fun parametrosBotao() = LinearLayout.LayoutParams(
+    LinearLayout.LayoutParams.MATCH_PARENT,
+    dp(54),
+  ).apply { setMargins(0, dp(8), 0, dp(8)) }
+
+  private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+  private fun textoDoMotivo(motivo: String): String = when (motivo) {
+    "FOCO" -> "Um bloco de foco está em andamento."
+    "META" -> "O limite diário deste app foi atingido."
+    else -> "Este app está bloqueado pelo seu perfil de horário."
+  }
+
+  private fun runOnMain(action: () -> Unit) {
+    if (Looper.myLooper() == Looper.getMainLooper()) action() else mainHandler.post(action)
+  }
+
+  override fun onInterrupt() {
+    runOnMain { esconderOverlay() }
+  }
+
+  override fun onDestroy() {
+    runOnMain { esconderOverlay() }
+    worker.shutdownNow()
+    super.onDestroy()
+  }
+}

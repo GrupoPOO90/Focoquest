@@ -40,22 +40,22 @@ export function seedM1(banco: Banco, agora: Date): void {
 
   // D13: apps fictícios, com iniciais no lugar de logotipos.
   const apps = [
-    ['instagram', 'Instagram', 'IG', 'DISTRACAO'],
-    ['tiktok', 'TikTok', 'TT', 'DISTRACAO'],
-    ['youtube', 'YouTube', 'YT', 'DISTRACAO'],
-    ['x', 'X', 'X', 'DISTRACAO'],
-    ['jogo', 'Jogo', 'JG', 'DISTRACAO'],
-    ['notion', 'Notion', 'NO', 'PRODUTIVIDADE'],
-    ['kindle', 'Kindle', 'KI', 'PRODUTIVIDADE'],
-    ['anki', 'Anki', 'AN', 'PRODUTIVIDADE'],
-    ['telefone', 'Telefone', 'TE', 'ESSENCIAL'],
-    ['mensagens', 'Mensagens', 'ME', 'ESSENCIAL'],
+    ['instagram', 'Instagram', 'IG', 'DISTRACAO', 'com.instagram.android'],
+    ['tiktok', 'TikTok', 'TT', 'DISTRACAO', 'com.zhiliaoapp.musically'],
+    ['youtube', 'YouTube', 'YT', 'DISTRACAO', 'com.google.android.youtube'],
+    ['x', 'X', 'X', 'DISTRACAO', 'com.twitter.android'],
+    ['jogo', 'Jogo', 'JG', 'DISTRACAO', null],
+    ['notion', 'Notion', 'NO', 'PRODUTIVIDADE', 'notion.id'],
+    ['kindle', 'Kindle', 'KI', 'PRODUTIVIDADE', 'com.amazon.kindle'],
+    ['anki', 'Anki', 'AN', 'PRODUTIVIDADE', 'com.ichi2.anki'],
+    ['telefone', 'Telefone', 'TE', 'ESSENCIAL', 'com.google.android.dialer'],
+    ['mensagens', 'Mensagens', 'ME', 'ESSENCIAL', 'com.google.android.apps.messaging'],
   ];
   const inserirApp = banco.prepare(
-    'INSERT OR IGNORE INTO aplicativos (id, nome, icone, categoria) VALUES (?, ?, ?, ?)',
+    'INSERT OR IGNORE INTO aplicativos (id, nome, icone, categoria, pacote_android) VALUES (?, ?, ?, ?, ?)',
   );
   for (const app of apps) {
-    inserirApp.run(app[0], app[1], app[2], app[3]);
+    inserirApp.run(app[0], app[1], app[2], app[3], app[4]);
   }
 }
 

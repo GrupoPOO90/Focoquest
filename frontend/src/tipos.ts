@@ -8,6 +8,7 @@ export interface SituacaoDoApp {
   nome: string;
   icone: string;
   categoria: 'DISTRACAO' | 'PRODUTIVIDADE' | 'ESSENCIAL';
+  pacoteAndroid: string | null;
   bloqueado: boolean;
   motivo?: MotivoDeBloqueio;
   aviso?: boolean;

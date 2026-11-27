@@ -17,6 +17,7 @@ export interface SituacaoDoApp {
   nome: string;
   icone: string;
   categoria: Categoria;
+  pacoteAndroid: string | null;
   bloqueado: boolean;
   motivo?: MotivoDeBloqueio;
   aviso?: boolean;
@@ -64,6 +65,7 @@ export class ServicoDeUsoDeApps {
         nome: app.nome,
         icone: app.icone,
         categoria: app.categoria,
+        pacoteAndroid: app.pacoteAndroid,
         bloqueado: decisao.bloqueado,
         motivo: decisao.motivo,
         aviso: decisao.aviso,
@@ -72,6 +74,25 @@ export class ServicoDeUsoDeApps {
       });
     }
     return resultado;
+  }
+
+  registrarAndroid(
+    nome: string,
+    pacoteAndroid: string,
+    categoria: Categoria,
+  ): Aplicativo {
+    const nomeNormalizado = nome.trim();
+    const pacoteNormalizado = pacoteAndroid.trim();
+    if (nomeNormalizado.length < 1 || nomeNormalizado.length > 80) {
+      throw new ErroDeDominio('ENTRADA_INVALIDA', 'O nome do app deve ter entre 1 e 80 caracteres.');
+    }
+    if (!/^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+$/.test(pacoteNormalizado)) {
+      throw new ErroDeDominio('ENTRADA_INVALIDA', 'O pacote Android informado é inválido.');
+    }
+    if (!['DISTRACAO', 'PRODUTIVIDADE', 'ESSENCIAL'].includes(categoria)) {
+      throw new ErroDeDominio('ENTRADA_INVALIDA', 'Categoria de app inválida.');
+    }
+    return this.apps.registrarAndroid(nomeNormalizado, pacoteNormalizado, categoria);
   }
 
   // RN07 + RN02: se o app estiver bloqueado, registra a tentativa (RN08) e lança APP_BLOQUEADO;

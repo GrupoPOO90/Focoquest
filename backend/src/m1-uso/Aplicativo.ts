@@ -8,12 +8,20 @@ export class Aplicativo {
   readonly nome: string;
   readonly icone: string;
   readonly categoria: Categoria;
+  readonly pacoteAndroid: string | null;
 
-  constructor(id: string, nome: string, icone: string, categoria: Categoria) {
+  constructor(
+    id: string,
+    nome: string,
+    icone: string,
+    categoria: Categoria,
+    pacoteAndroid: string | null = null,
+  ) {
     this.id = id;
     this.nome = nome;
     this.icone = icone;
     this.categoria = categoria;
+    this.pacoteAndroid = pacoteAndroid;
   }
 
   // RN07: Telefone e Mensagens precisam abrir sempre.

@@ -172,11 +172,12 @@ const servicoDeMetas = new ServicoDeMetas(repositorioDeLimites, consultaDeUso, r
 rotas.push(criarRotasDeMetas(servicoDeMetas));
 // RN11: durante o FOCO, os apps de distração ficam bloqueados.
 const repositorioDeFoco = new RepositorioDeFoco(banco);
-const appsDeDistracao = repositorioDeApps
-  .listar()
-  .filter((app) => app.categoria === 'DISTRACAO')
-  .map((app) => app.id);
-bloqueadorComposto.adicionar(new BloqueioPorFoco(repositorioDeFoco, appsDeDistracao));
+bloqueadorComposto.adicionar(
+  new BloqueioPorFoco(
+    repositorioDeFoco,
+    (appId) => repositorioDeApps.buscar(appId)?.categoria === 'DISTRACAO',
+  ),
+);
 const servicoDeFoco = new ServicoDeFoco(repositorioDeFoco, relogio, barramento);
 // RN12: pausa consciente ignorada durante o FOCO interrompe a sessão.
 barramento.assinar('PausaIgnorada', (evento) => {
@@ -286,7 +287,7 @@ const app = criarApp(rotas);
 // Confere a virada do dia a cada 30 segundos.
 setInterval(() => agendador.verificar(), 30 * 1000);
 
-app.listen(porta, () => {
+app.listen(porta, '0.0.0.0', () => {
   console.log(`FocoQuest API em http://localhost:${porta}/api${demo ? ' (modo demo)' : ''}`);
   console.log(`Banco: ${caminhoDoBanco}`);
   if (demo) {

@@ -2,21 +2,23 @@
 
 Nov 11, 2026 · @Lucas
 
+Atualizada em 27 nov. 2026: fase Android Expo/Kotlin adicionada após o MVP web.
+
 [image: Capa do FocoQuest: celular com timer de foco e personagem em pixel art]
 
 *Ilustração de capa: o celular simulado com o timer de foco, o personagem no estágio Guerreiro e um app bloqueado.*
 
 ## Visão geral
 
-**FocoQuest** (nome provisório, D05) é um sistema web que simula um celular: o usuário bloqueia apps por horário ou por meta diária, mede o tempo de foco e evolui um personagem de RPG com XP, HP, missões e loja. Esta versão segue a decisão final da equipe, com dois grupos: RPG (Maciel e Vinicius) e bloqueio de tela (Rafael, Lucas e Vitória).
+**FocoQuest** (nome provisório, D05) é um aplicativo Android feito com React Native e Expo, ligado a uma API TypeScript. O usuário bloqueia apps instalados por horário, por meta diária ou durante um bloco de foco, acompanha o uso e evolui um personagem de RPG com XP, HP, missões e loja. A versão web existente continua disponível como demonstração do domínio. O produto é focado em Android; a implementação de iOS fica para uma fase futura.
 
-**A decisão que muda tudo é bloqueio real ou simulado (D01).** Um sistema em TypeScript no navegador não consegue ver nem bloquear apps de um celular de verdade. No Android isso exige APIs nativas (estatísticas de uso, serviço de acessibilidade) em Kotlin ou Java, fora da stack da disciplina e arriscado para 19 dias. Recomendação: o frontend mostra um **celular simulado** com apps fictícios, e o backend registra o uso e decide o bloqueio. A interface `Bloqueador` isola essa decisão, então um bloqueador real poderia entrar depois sem mudar o domínio, o que vira um bom argumento de POO na apresentação.
+**A decisão D01 foi ampliada na fase subsequente.** O celular web simulado permanece como demonstração, enquanto o app Android Expo usa um módulo local em Kotlin para consultar apps instalados, ler estatísticas de uso com `UsageStatsManager` e detectar o app em primeiro plano por um `AccessibilityService`. Quando uma regra do backend bloquear o app, o serviço apresenta uma sobreposição nativa com a pausa consciente. O código de domínio e a API continuam sendo a fonte das regras. O serviço acessa apenas o pacote do app em primeiro plano; não lê o conteúdo da tela, texto digitado ou senhas.
 
 | Critério da disciplina | Como o projeto atende |
 | --- | --- |
 | Regras de negócio que justificam testes | Bloqueio agendado com pausa, metas com aviso em 80%, streaks, XP com limite diário, HP, missões com dificuldade adaptativa, loja, alarmes por padrão de uso |
 | Backend projetado com POO | Entidades encapsuladas, interface `Bloqueador` com várias implementações, Strategy, Template Method, Observer, Repository |
-| Frontend interativo | Celular simulado, timer de foco, pausa consciente com respiração, tela do RPG com missões e loja, gráficos |
+| Frontend interativo | App Android Expo, configuração de bloqueios nativos, timer de foco, pausa consciente, RPG e estatísticas; celular web para demonstração |
 | Testes automatizados | Domínio puro em TypeScript e relógio injetável: testes sem banco e sem esperar 25 minutos |
 | Atividade semanal no GitHub | Cada pessoa com módulo próprio, PRs frequentes, CI rodando os testes a cada push |
 | Demo + tour pelo código | Modo demo com relógio acelerado; cada membro apresenta o próprio módulo |
@@ -55,7 +57,8 @@ O MVP tem 16 recursos e precisa estar integrado até 26/11 (congelamento). Para 
 | Perfil (avatar, apelido, som, senha) | Opcional | A definir (D15) | Avatar escolhido de uma lista, sem upload |
 | Streak com amigos | Opcional | Vitória (proposta) | Depende de login |
 | Tarefas | Fora | — | Cortadas pela equipe |
-| Bloqueio de apps reais no Android | Fora | — | Exige código nativo (D01) |
+| Bloqueio de apps reais no Android | Fase subsequente 6 | Plataforma Android | Módulo Expo local em Kotlin, Acesso de uso e serviço de Acessibilidade |
+| Integração nativa com iOS | Fase futura | — | Fora deste produto Android; depende de APIs e autorização Screen Time da Apple |
 
 ## Regras de negócio
 
@@ -128,6 +131,7 @@ Dois contratos de leitura evitam que um módulo conheça as tabelas de outro: `C
 | Serviço | Faz | Publica ou assina | Módulo |
 | --- | --- | --- | --- |
 | `ServicoDeAutenticacao` | Cadastro e login (opcional) | — | M1 |
+
 | `AgendadorDiario` | Observa o relógio e avisa a virada do dia | Publica `DiaVirou` | M1 |
 | `ServicoDeUsoDeApps` | Abre e fecha apps, perguntando ao `GerenciadorDeBloqueio` | — | M1 |
 | `ServicoDeEstatisticas`, `ServicoDeAlarmes` | Agrega uso e foco; sugere e dispara alarmes | — | M1 |
@@ -142,18 +146,20 @@ Dois contratos de leitura evitam que um módulo conheça as tabelas de outro: `C
 
 ## Arquitetura e stack
 
-Monorepo em TypeScript com três pacotes: `backend` (API REST + SQL), `frontend` (React) e `shared` (tipos do contrato entre os dois). O backend segue camadas: o domínio é TypeScript puro e não importa nada de Express nem de SQL, então é testável sem servidor e sem banco.
+Monorepo com três partes: `backend` (API REST + SQLite), `frontend` (demonstração web em React/Vite) e `mobile` (app React Native/Expo focado em Android, com módulo Kotlin local). Os clientes mantêm tipos de transporte em suas pastas; as regras ficam no backend e não dependem de Express nem SQL no domínio.
 
 | Camada | Recomendação | Alternativa | Decisão |
 | --- | --- | --- | --- |
 | Linguagem | TypeScript com `strict: true` em tudo | — | Fechada |
-| Runtime | Node.js 24 LTS | Node 22 LTS | Fechada |
+| Runtime | Node.js 22.13+ (requisito do Expo SDK usado pelo app móvel) | Node.js 24+ | Fase 6 |
 | HTTP | Express | Fastify | D04 |
 | Banco | SQLite (`better-sqlite3`), SQL escrito à mão nos repositórios | PostgreSQL via Docker (`pg`) | D02 |
 | Senha e token | `bcryptjs` (JavaScript puro, sem compilar no Windows) + `jsonwebtoken` | — | Fechada |
 | Validação de entrada | `zod` nos controllers | Validação manual | Fechada |
 | Testes | Vitest + `supertest` para a API | Jest | Fechada |
 | Frontend | React + Vite | TypeScript puro + Vite | D03 |
+| App móvel | React Native + Expo development build | Android nativo separado | Fase 6 |
+| Serviço Android | Módulo local Expo com Kotlin, `UsageStatsManager`, `AccessibilityService` | App web não pode fazer bloqueio real | Fase 6 |
 | Gráficos | Recharts | Chart.js | Fechada |
 | Qualidade | ESLint + Prettier | — | Fechada |
 | CI | GitHub Actions: lint + testes a cada push e PR | — | Fechada |
@@ -162,28 +168,15 @@ SQL escrito à mão (sem ORM) deixa visível o "+ SQL" pedido na disciplina e ma
 
 ```text
 focoquest/
-├─ shared/                # DTOs e códigos de erro: o contrato front ↔ back
 ├─ backend/
-│  ├─ src/
-│  │  ├─ dominio/         # entidades e interfaces, sem Express e sem SQL
-│  │  │  ├─ comum/        # Relogio, Repositorio<T>, eventos, erros           (M1)
-│  │  │  ├─ uso/          # Usuario, Aplicativo, SessaoDeUso, Alarme         (M1)
-│  │  │  ├─ bloqueio/     # JanelaHorario, PerfilDeBloqueio, Bloqueador…     (M2)
-│  │  │  ├─ metas/        # LimiteDiario, SessaoDeFoco, Streak               (M3)
-│  │  │  ├─ personagem/   # Personagem, regras de recompensa, Item, Loja     (M4)
-│  │  │  └─ missoes/      # Missao, dificuldade adaptativa, Conquista        (M5)
-│  │  ├─ aplicacao/       # serviços, uma pasta por módulo
-│  │  ├─ infra/
-│  │  │  ├─ db/           # conexão, migrations/NNN_*.sql, seed
-│  │  │  ├─ repositorios/ # versões SQL e em memória
-│  │  │  └─ http/         # app Express, rotas e controllers por módulo
-│  │  └─ main.ts          # raiz de composição: instancia e injeta tudo
-│  └─ tests/              # espelha src/
-└─ frontend/
-   └─ src/
-      ├─ api/             # interface ApiClient + http.ts + mock.ts
-      ├─ celular/         # moldura do celular, navegação, tema
-      └─ telas/           # uma pasta por tela, cada uma com dono
+│  └─ src/                 # domínio, serviços, rotas Express, migrations e seed
+├─ frontend/
+│  └─ src/                 # celular web simulado para demonstração
+└─ mobile/
+   ├─ App.tsx              # abas Android: início, bloqueios, foco, RPG e uso
+   ├─ src/api.ts           # cliente HTTP para o backend
+   ├─ plugins/             # adiciona o serviço ao AndroidManifest
+   └─ modules/focoquest-blocker/ # módulo Expo local com o serviço Kotlin
 ```
 
 O `main.ts` é o único lugar que escolhe implementações concretas (SQL ou memória, relógio real ou acelerado). Mostrá-lo no tour explica injeção de dependência em um minuto.
@@ -352,7 +345,8 @@ São 42 rotas JSON; os tipos de entrada e saída de cada uma ficam em `shared/` 
 | `PATCH /me` | Altera apelido, avatar, meta de foco | 200; 400 | — | M1 |
 | `GET /demo/relogio` | Hora simulada e fator de aceleração | 200; 404 fora do modo demo | RN02 | M1 |
 | `POST /demo/relogio/avancar` | Avança N minutos | 200 | — | M1 |
-| `GET /apps` | Catálogo + situação de cada app agora (bloqueado, motivo, aviso, minutos restantes) | 200 | RN07 | M1 |
+| `GET /apps` | Catálogo + situação de cada app agora (inclui pacote Android quando vinculado, bloqueado, motivo, aviso e minutos restantes) | 200 | RN07 | M1 |
+| `POST /apps/android/register` | Vincula um app instalado com `{nome, pacoteAndroid, categoria}` | 201; 400 pacote/categoria inválidos | Fase 6 | M1 |
 | `POST /apps/:appId/abrir` | Abre o app | 200 `{sessaoUsoId, minutosRestantes, aviso}`; 423 `{motivo, tentativaId}` | RN02, RN07 | M1 |
 | `POST /usos/:id/fechar` | Fecha a sessão de uso | 204 | RN02 | M1 |
 | `GET /estatisticas/semana?semanasAtras=0` | Foco por dia (7 posições) + variação % | 200 | RN03 | M1 |
@@ -392,7 +386,7 @@ Códigos HTTP: 400 entrada inválida, 401 sem token, 404 não encontrado, 409 co
 
 ## Frontend: telas e fluxos
 
-O frontend é uma moldura de celular (cerca de 390 × 844 px) centralizada na página, em tema escuro com a paleta da equipe e uma barra inferior com cinco abas: Principal, Foco, Bloqueios, Estatísticas e RPG. Cada tela tem um dono e conversa com o backend só pela interface `ApiClient`; com `VITE_API=mock`, ela usa dados falsos, e cada membro escreve o mock das próprias rotas.
+O front-end web é uma moldura de celular (cerca de 390 × 844 px) centralizada na página, em tema escuro com cinco abas, usada para apresentação e simulação. O app Android de produção de escopo é o cliente `mobile/`: cinco abas consomem a API; Bloqueios vincula apps instalados, configura permissões, perfis e metas; Foco controla o Pomodoro; RPG exibe personagem, missões, loja e conquistas; Uso combina sessões da API e estatísticas nativas do Android.
 
 | Tela | O que mostra | Ações | Responsável |
 | --- | --- | --- | --- |
@@ -449,7 +443,23 @@ Sete referências cobrem cada tela do sistema; os links levam às páginas ofici
 | Material Design, tema escuro | A paleta da equipe é a do tema escuro do Material: `#121212` é a superfície recomendada, e `#BB86FC`, `#03DAC6` e `#CF6679` são os valores padrão desse tema | M1 (`tema.ts`), D08 | [Diretrizes](https://m2.material.io/design/color/dark-theme) |
 | Dribbble | Timers circulares e telas de Pomodoro em modo escuro, para a tela de tempo de foco | M3 | [PomoFlow](https://dribbble.com/shots/21788406-PomoFlow-Time-Management-and-Productivity-Mobile-App) · [Workaid](https://dribbble.com/shots/22490809-Workaid-Zero-Clutter-Productivity-Timer) |
 
-O Opal bloqueia apps de verdade usando a API de Tempo de Uso da Apple, o que reforça a recomendação da D01: bloqueio real depende de API nativa do sistema, fora do alcance de um app web em TypeScript.
+O Opal bloqueia apps usando APIs nativas de Tempo de Uso da Apple. Isso demonstra que o bloqueio real depende de APIs do sistema: nesta fase, o FocoQuest implementa o caminho Android com Expo e Kotlin; iOS segue fora do escopo.
+
+## Fase subsequente 6 — aplicativo Android nativo
+
+Esta fase foi incorporada ao escopo depois do MVP web e está em implementação no diretório `mobile/`. O alvo é Android: Expo fornece a aplicação React Native e um módulo local Expo (`mobile/modules/focoquest-blocker`) declara os serviços Android em Kotlin. A API TypeScript continua decidindo as regras, portanto perfis, limites, foco, tentativas e recompensas mantêm as regras já especificadas.
+
+| Entrega | Implementação | Critério de aceite |
+| --- | --- | --- |
+| Apps instalados | Consulta das atividades lançadoras pelo `PackageManager`; associação de pacote Android a um app do catálogo | A pessoa encontra um app instalado e o vincula a uma categoria no FocoQuest |
+| Permissão de tempo de uso | `UsageStatsManager` e atalho para as Configurações de Acesso de uso | A tela de uso mostra o tempo diário por pacote depois da autorização explícita |
+| Bloqueio real em segundo plano | `AccessibilityService` recebe mudanças de app em primeiro plano e chama `POST /apps/:appId/abrir` | Um app bloqueado pelas regras recebe sobreposição nativa; um app permitido gera sessão de uso na API |
+| Pausa consciente | Sobreposição acessível com motivo, retorno à tela inicial e liberação após 10 segundos | Ignorar a pausa chama `/tentativas/:id/ignorar`, libera por 5 minutos e registra a interrupção do foco |
+| Build e autorização | Development build Expo, sem depender do Expo Go | A pessoa ativa Acesso de uso e o serviço de Acessibilidade nas Configurações do Android |
+
+O serviço processa os eventos em fila fora da thread visual. Se a API estiver indisponível, deixa o app seguir para não prender a navegação do Android; a imposição de regras depende da conectividade com o backend. O módulo de Acessibilidade recebe apenas o pacote do app em primeiro plano e não solicita leitura do conteúdo das janelas. A lista de pacotes usa consultas a atividades `MAIN`/`LAUNCHER`, sem pedir visibilidade irrestrita de todos os pacotes. Em builds distribuídos, a API deve usar HTTPS; o tráfego HTTP claro do projeto serve apenas ao desenvolvimento local.
+
+O iOS não faz parte desta fase. Uma versão para iOS exigirá a API Screen Time da Apple e os respectivos entitlements/autorização; não se promete paridade com o bloqueio Android.
 
 ## Testes automatizados
 
@@ -494,6 +504,8 @@ Entre 14 e 26/11 os cinco módulos andam em paralelo; a equipe só para junta no
 4. **Polimento e ensaio, 27 a 29/11.** Correções, seed da demo, README, slides, gravação de um vídeo da demo como plano B e ensaio cronometrado no dia 29.
 5. **Apresentação, 30/11.**
 
+6. **Fase subsequente — Android nativo, a partir de 01/12.** Criar o app Expo e o módulo local Kotlin; associar apps instalados ao catálogo; solicitar Acesso de uso e Acessibilidade com explicação visível; encaminhar as aberturas reais à API; cobrir bloqueios com a pausa consciente; validar o fluxo em um development build Android. Esta fase já está registrada no escopo e sua implementação está no diretório `mobile/`. Uma adaptação para iOS fica para outra fase.
+
 Atividade semanal no GitHub: cada membro faz commits em pelo menos 3 dias por semana e abre ao menos 2 PRs por semana, sempre na própria branch.
 
 **Roteiro da apresentação** (duração a confirmar em D11; plano para cerca de 15 min, cada dono fala do próprio módulo)
@@ -514,7 +526,7 @@ São 23 decisões. Sete vencem amanhã (12/11) porque travam o esqueleto do proj
 
 | ID | Decisão | Opções | Recomendação | Prazo | Status |
 | --- | --- | --- | --- | --- | --- |
-| D01 | Bloqueio real ou simulado | Celular simulado no navegador; Android nativo em Kotlin; extensão do Chrome | Simulado; a interface `Bloqueador` deixa a porta aberta para um real | Nov 12, 2026 | Aberta |
+| D01 | Bloqueio real ou simulado | Celular simulado no navegador; Android nativo com Expo/Kotlin; extensão do Chrome | Mantém o simulador web e adiciona bloqueio nativo Android na fase subsequente 6; API decide as regras | Nov 12, 2026 | Atualizada na fase 6 |
 | D02 | Banco de dados | SQLite; PostgreSQL | SQLite: nada para instalar além do `npm install` | Nov 12, 2026 | Aberta |
 | D03 | Tecnologia do frontend | React + Vite; TypeScript puro | React | Nov 12, 2026 | Aberta |
 | D04 | Framework HTTP | Express; Fastify | Express | Nov 12, 2026 | Aberta |

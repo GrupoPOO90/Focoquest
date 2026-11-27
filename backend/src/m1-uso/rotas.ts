@@ -1,12 +1,29 @@
 // M1 — RN02, RN03, RN04, RN07: rotas de apps, sessões de uso, estatísticas e alarmes.
 import { Request, Response, Router } from 'express';
 import { ErroDeDominio } from '../comum/erros.js';
+import type { Categoria } from './Aplicativo.js';
 import { MudancaDeAlarme, ServicoDeAlarmes } from './ServicoDeAlarmes.js';
 import { ServicoDeEstatisticas } from './ServicoDeEstatisticas.js';
 import { ServicoDeUsoDeApps } from './ServicoDeUsoDeApps.js';
 
 export function criarRotasDeUso(servico: ServicoDeUsoDeApps): Router {
   const rotas = Router();
+
+  rotas.post('/apps/android/register', (req: Request, res: Response) => {
+    const { nome, pacoteAndroid, categoria } = req.body ?? {};
+    if (typeof nome !== 'string' || typeof pacoteAndroid !== 'string') {
+      throw new ErroDeDominio(
+        'ENTRADA_INVALIDA',
+        'Informe nome e pacoteAndroid do app instalado.',
+      );
+    }
+    if (categoria !== 'DISTRACAO' && categoria !== 'PRODUTIVIDADE' && categoria !== 'ESSENCIAL') {
+      throw new ErroDeDominio('ENTRADA_INVALIDA', 'Categoria de app inválida.');
+    }
+    res
+      .status(201)
+      .json(servico.registrarAndroid(nome, pacoteAndroid, categoria as Categoria));
+  });
 
   rotas.get('/apps', (req: Request, res: Response) => {
     res.json(servico.listar(req.usuarioId));

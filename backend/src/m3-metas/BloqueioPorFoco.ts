@@ -5,15 +5,18 @@ import { RepositorioDeFoco } from './RepositorioDeFoco.js';
 export class BloqueioPorFoco implements Bloqueador {
   private readonly sessoes: RepositorioDeFoco;
   // Ids dos apps de distração; o main.ts lê do catálogo do M1 (o M3 não conhece Aplicativo).
-  private readonly appsDeDistracao: string[];
+  private readonly ehAppDeDistracao: (appId: string) => boolean;
 
-  constructor(sessoes: RepositorioDeFoco, appsDeDistracao: string[]) {
+  constructor(sessoes: RepositorioDeFoco, appsDeDistracao: string[] | ((appId: string) => boolean)) {
     this.sessoes = sessoes;
-    this.appsDeDistracao = [...appsDeDistracao];
+    this.ehAppDeDistracao =
+      typeof appsDeDistracao === 'function'
+        ? appsDeDistracao
+        : (appId) => appsDeDistracao.includes(appId);
   }
 
   avaliar(usuarioId: number, appId: string, instante: Date): DecisaoDeBloqueio {
-    if (!this.appsDeDistracao.includes(appId)) {
+    if (!this.ehAppDeDistracao(appId)) {
       return { bloqueado: false }; // produtividade e essenciais seguem livres no foco
     }
     const sessao = this.sessoes.buscarAtiva(usuarioId);

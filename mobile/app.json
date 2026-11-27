@@ -1,0 +1,14 @@
+{
+  "expo": {
+    "name": "FocoQuest",
+    "slug": "focoquest",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "android": {
+      "package": "dev.focoquest.app",
+      "permissions": ["android.permission.INTERNET"]
+    },
+    "plugins": ["./plugins/withFocoquestBlocker"]
+  }
+}
