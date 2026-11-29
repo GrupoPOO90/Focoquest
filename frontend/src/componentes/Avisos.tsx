@@ -1,4 +1,5 @@
 // Toasts (avisos de meta e erros) e banner de alarme de horário de pico.
+import { IconeFontAwesome } from './IconeFontAwesome';
 
 export interface Toast {
   id: number;
@@ -27,7 +28,7 @@ interface PropsDoBanner {
 export function BannerDeAlarme({ nomeDoApp, horario, aoFechar }: PropsDoBanner) {
   return (
     <div className="banner-alarme" role="alert">
-      <span className="banner-icone">⏰</span>
+      <span className="banner-icone"><IconeFontAwesome nome="bell" /></span>
       <div className="banner-texto">
         <strong>{horario} · Horário de pico</strong>
         <span>Você costuma abrir o {nomeDoApp} agora. Que tal fazer outra coisa?</span>

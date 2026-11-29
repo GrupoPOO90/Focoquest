@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Bar, BarChart, Cell, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { api } from '../api';
 import { Interruptor, Segmentos, TituloDeSecao } from '../componentes/Controles';
+import { IconeFontAwesome } from '../componentes/IconeFontAwesome';
 import { diaCurto, duracao, useDados, type PropsDeTela } from '../contexto';
 import { cores } from '../tema';
 import type { Alarme, SugestaoDeAlarme } from '../tipos';
@@ -229,7 +230,7 @@ function CartaoDeSugestao({
   return (
     <div className="cartao sugestao">
       <div>
-        <strong>⏰ {nomeDoApp}</strong>
+        <strong><IconeFontAwesome nome="bell" /> {nomeDoApp}</strong>
         <p className="texto-suave">
           Você abre o {nomeDoApp} entre {sugestao.faixa} e {Number(sugestao.faixa.slice(0, 2)) + 1}:00 em{' '}
           {sugestao.dias} dos últimos 7 dias. Quer um lembrete antes?

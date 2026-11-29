@@ -1,15 +1,16 @@
 // Moldura do celular: barra de status em cima, conteúdo no meio e abas embaixo.
 import type { ReactNode } from 'react';
+import { IconeFontAwesome, type NomeDoIcone } from './IconeFontAwesome';
 import { horaLocal } from '../relogio';
 
 export type Aba = 'principal' | 'foco' | 'bloqueios' | 'estatisticas' | 'rpg';
 
-const ABAS: { id: Aba; rotulo: string; icone: string }[] = [
-  { id: 'principal', rotulo: 'Principal', icone: '⌂' },
-  { id: 'foco', rotulo: 'Foco', icone: '◷' },
-  { id: 'bloqueios', rotulo: 'Bloqueios', icone: '⊘' },
-  { id: 'estatisticas', rotulo: 'Estatísticas', icone: '▥' },
-  { id: 'rpg', rotulo: 'RPG', icone: '⚔' },
+const ABAS: { id: Aba; rotulo: string; icone: NomeDoIcone }[] = [
+  { id: 'principal', rotulo: 'Principal', icone: 'home' },
+  { id: 'foco', rotulo: 'Foco', icone: 'clock' },
+  { id: 'bloqueios', rotulo: 'Bloqueios', icone: 'shield' },
+  { id: 'estatisticas', rotulo: 'Estatísticas', icone: 'barChart' },
+  { id: 'rpg', rotulo: 'RPG', icone: 'gamepad' },
 ];
 
 interface Props {
@@ -42,7 +43,7 @@ export function Celular({ agora, demo, aba, aoTrocarAba, mostrarAbas, children }
               className={item.id === aba ? 'aba ativa' : 'aba'}
               onClick={() => aoTrocarAba(item.id)}
             >
-              <span className="aba-icone">{item.icone}</span>
+              <IconeFontAwesome nome={item.icone} className="aba-icone" />
               <span className="aba-rotulo">{item.rotulo}</span>
             </button>
           ))}

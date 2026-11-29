@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.CountDownTimer
@@ -11,6 +12,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -26,7 +28,20 @@ class FocoquestAccessibilityService : AccessibilityService() {
     const val PREFERENCES = "focoquest_blocker"
     const val KEY_API_BASE = "api_base"
     const val KEY_MAPPINGS = "package_mappings"
+    const val KEY_BLOCKED_SITES = "blocked_sites"
+    const val KEY_BLOCKED_KEYWORDS = "blocked_keywords"
     private const val PAUSA_MS = 10_000L
+    private val NAVEGADORES = setOf(
+      "com.android.chrome",
+      "com.chrome.beta",
+      "com.chrome.dev",
+      "com.sec.android.app.sbrowser",
+      "org.mozilla.firefox",
+      "org.mozilla.fenix",
+      "com.brave.browser",
+      "com.microsoft.emmx",
+      "com.opera.browser",
+    )
   }
 
   private data class ApiReply(val status: Int, val body: JSONObject)
@@ -41,14 +56,34 @@ class FocoquestAccessibilityService : AccessibilityService() {
   private var countdown: CountDownTimer? = null
   private var avisoView: TextView? = null
   private var liberarButton: Button? = null
+  @Volatile private var tipoOverlay: String? = null
+  @Volatile private var pacoteComSiteBloqueado: String? = null
+  @Volatile private var siteBloqueadoAtual: String? = null
+  private var ultimaConsultaDeEndereco = 0L
 
   override fun onServiceConnected() {
     super.onServiceConnected()
   }
 
   override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-    if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+    event ?: return
     val pacote = event.packageName?.toString() ?: return
+
+    if (pacote in NAVEGADORES && (listaDeSitesBloqueados().isNotEmpty() || listaDePalavrasBloqueadas().isNotEmpty())) {
+      val agora = System.currentTimeMillis()
+      val consultar = event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
+        (event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED && agora - ultimaConsultaDeEndereco >= 350L)
+      if (consultar) {
+        ultimaConsultaDeEndereco = agora
+        verificarSiteVisivel(pacote)
+      }
+    } else if (pacoteComSiteBloqueado != null && pacote != pacoteComSiteBloqueado) {
+      pacoteComSiteBloqueado = null
+      siteBloqueadoAtual = null
+      if (tipoOverlay == "SITE") esconderOverlay()
+    }
+
+    if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
     if (pacote == ultimoPacote) return
     ultimoPacote = pacote
     worker.execute { processarMudancaDeApp(pacote) }
@@ -56,6 +91,7 @@ class FocoquestAccessibilityService : AccessibilityService() {
 
   private fun processarMudancaDeApp(pacote: String) {
     fecharSessaoAtual()
+    if (pacote == pacoteComSiteBloqueado && siteBloqueadoAtual != null) return
     if (pacote == packageName) {
       tentativaAtual = null
       runOnMain { esconderOverlay() }
@@ -96,6 +132,88 @@ class FocoquestAccessibilityService : AccessibilityService() {
       sessaoUsoId = resposta.body.optLong("sessaoUsoId").takeIf { it > 0L }
       tentativaAtual = null
       runOnMain { esconderOverlay() }
+    }
+  }
+
+  private fun verificarSiteVisivel(pacote: String) {
+    val endereco = encontrarEnderecoVisivel(rootInActiveWindow) ?: return
+    val host = normalizarHost(endereco) ?: return
+    val site = listaDeSitesBloqueados().firstOrNull { regra -> host == regra || host.endsWith(".$regra") }
+    val palavra = if (site == null) listaDePalavrasBloqueadas().firstOrNull { endereco.contains(it, ignoreCase = true) } else null
+    val bloqueio = site ?: palavra?.let { "Palavra-chave: $it" }
+    if (bloqueio != null) {
+      pacoteComSiteBloqueado = pacote
+      siteBloqueadoAtual = bloqueio
+      mostrarOverlaySite(bloqueio)
+    } else if (tipoOverlay == "SITE") {
+      pacoteComSiteBloqueado = null
+      siteBloqueadoAtual = null
+      esconderOverlay()
+    }
+  }
+
+  private fun encontrarEnderecoVisivel(root: AccessibilityNodeInfo?): String? {
+    if (root == null) return null
+    var visitados = 0
+    fun buscar(no: AccessibilityNodeInfo, profundidade: Int): String? {
+      if (profundidade > 12 || visitados >= 350) return null
+      visitados += 1
+      val id = no.viewIdResourceName.orEmpty().lowercase()
+      val campoDeEndereco = id.contains("url") || id.contains("address") || id.contains("location")
+      if (campoDeEndereco) {
+        val texto = no.text?.toString() ?: no.contentDescription?.toString()
+        if (!texto.isNullOrBlank()) return texto
+      }
+      for (indice in 0 until no.childCount) {
+        val filho = no.getChild(indice) ?: continue
+        val encontrado = buscar(filho, profundidade + 1)
+        if (encontrado != null) return encontrado
+      }
+      return null
+    }
+    return try {
+      buscar(root, 0)
+    } catch (_: Exception) {
+      null
+    }
+  }
+
+  private fun normalizarHost(valor: String): String? {
+    val texto = valor.trim().trimEnd('.')
+    if (texto.isBlank() || texto.contains(' ')) return null
+    val uri = Uri.parse(if (texto.contains("://")) texto else "https://$texto")
+    val host = uri.host?.lowercase()?.removePrefix("www.")?.trimEnd('.') ?: return null
+    if (host.isBlank() || !host.contains('.')) return null
+    return host
+  }
+
+  private fun listaDeSitesBloqueados(): Set<String> {
+    val bruto = getSharedPreferences(PREFERENCES, MODE_PRIVATE).getString(KEY_BLOCKED_SITES, "[]") ?: "[]"
+    return try {
+      val itens = JSONArray(bruto)
+      buildSet {
+        for (indice in 0 until itens.length()) {
+          val dominio = normalizarHost(itens.optString(indice))
+          if (dominio != null) add(dominio)
+        }
+      }
+    } catch (_: Exception) {
+      emptySet()
+    }
+  }
+
+  private fun listaDePalavrasBloqueadas(): Set<String> {
+    val bruto = getSharedPreferences(PREFERENCES, MODE_PRIVATE).getString(KEY_BLOCKED_KEYWORDS, "[]") ?: "[]"
+    return try {
+      val itens = JSONArray(bruto)
+      buildSet {
+        for (indice in 0 until itens.length()) {
+          val palavra = itens.optString(indice).trim().lowercase()
+          if (palavra.length >= 2) add(palavra)
+        }
+      }
+    } catch (_: Exception) {
+      emptySet()
     }
   }
 
@@ -160,37 +278,37 @@ class FocoquestAccessibilityService : AccessibilityService() {
       orientation = LinearLayout.VERTICAL
       gravity = Gravity.CENTER
       setPadding(dp(28), dp(36), dp(28), dp(36))
-      setBackgroundColor(Color.rgb(15, 20, 27))
+      setBackgroundColor(Color.rgb(30, 30, 42))
       isClickable = true
       isFocusable = true
     }
-    val badge = texto("PAUSA CONSCIENTE", 13, Color.rgb(125, 211, 252), true)
-    val title = texto("Hora de voltar ao foco", 28, Color.WHITE, true).apply {
+    val badge = texto("PAUSA CONSCIENTE", 13, Color.rgb(187, 134, 252), true)
+    val title = texto("Hora de voltar ao foco", 28, Color.rgb(232, 230, 240), true).apply {
       gravity = Gravity.CENTER
       setPadding(0, dp(20), 0, dp(12))
     }
-    val appText = texto(nomeApp, 18, Color.rgb(226, 232, 240), true).apply {
+    val appText = texto(nomeApp, 18, Color.rgb(232, 230, 240), true).apply {
       gravity = Gravity.CENTER
     }
-    val reason = texto(textoDoMotivo(motivo), 15, Color.rgb(148, 163, 184), false).apply {
+    val reason = texto(textoDoMotivo(motivo), 15, Color.rgb(169, 166, 184), false).apply {
       gravity = Gravity.CENTER
       setPadding(0, dp(14), 0, dp(30))
     }
     val voltar = Button(this).apply {
       text = "Voltar para o início"
-      setTextColor(Color.WHITE)
-      setBackgroundColor(Color.rgb(51, 65, 85))
+      setTextColor(Color.rgb(232, 230, 240))
+      setBackgroundColor(Color.rgb(44, 44, 62))
       setOnClickListener { performGlobalAction(GLOBAL_ACTION_HOME) }
     }
     val liberar = Button(this).apply {
       text = "Respire por 10 segundos"
       isEnabled = false
-      setTextColor(Color.WHITE)
-      setBackgroundColor(Color.rgb(37, 99, 235))
+      setTextColor(Color.rgb(26, 17, 36))
+      setBackgroundColor(Color.rgb(187, 134, 252))
       setOnClickListener { ignorarPausa() }
     }
     liberarButton = liberar
-    avisoView = texto("Se ainda quiser abrir, a liberação dura 5 minutos.", 13, Color.rgb(148, 163, 184), false).apply {
+    avisoView = texto("Se ainda quiser abrir, a liberação dura 5 minutos.", 13, Color.rgb(169, 166, 184), false).apply {
       gravity = Gravity.CENTER
       setPadding(0, dp(14), 0, 0)
     }
@@ -212,9 +330,55 @@ class FocoquestAccessibilityService : AccessibilityService() {
     try {
       (getSystemService(WINDOW_SERVICE) as WindowManager).addView(root, params)
       overlay = root
+      tipoOverlay = "APP"
       iniciarContagem()
     } catch (_: Exception) {
       overlay = null
+    }
+  }
+
+  private fun mostrarOverlaySite(alvo: String) {
+    if (tipoOverlay == "SITE" && siteBloqueadoAtual == alvo && overlay != null) return
+    esconderOverlay()
+    val root = LinearLayout(this).apply {
+      orientation = LinearLayout.VERTICAL
+      gravity = Gravity.CENTER
+      setPadding(dp(28), dp(36), dp(28), dp(36))
+      setBackgroundColor(Color.rgb(30, 30, 42))
+      isClickable = true
+      isFocusable = true
+    }
+    val tituloAlvo = if (alvo.startsWith("Palavra-chave:")) "PALAVRA-CHAVE BLOQUEADA" else "SITE BLOQUEADO"
+    root.addView(texto(tituloAlvo, 13, Color.rgb(187, 134, 252), true).apply { gravity = Gravity.CENTER }, parametrosConteudo())
+    root.addView(texto("Hora de voltar ao foco", 26, Color.rgb(232, 230, 240), true).apply {
+      gravity = Gravity.CENTER
+      setPadding(0, dp(20), 0, dp(12))
+    }, parametrosConteudo())
+    root.addView(texto(alvo, 17, Color.rgb(232, 230, 240), true).apply {
+      gravity = Gravity.CENTER
+      setPadding(0, 0, 0, dp(26))
+    }, parametrosConteudo())
+    root.addView(Button(this).apply {
+      text = "Voltar para a página anterior"
+      setTextColor(Color.rgb(26, 17, 36))
+      setBackgroundColor(Color.rgb(187, 134, 252))
+      setOnClickListener { performGlobalAction(GLOBAL_ACTION_BACK) }
+    }, parametrosBotao())
+
+    val params = WindowManager.LayoutParams(
+      WindowManager.LayoutParams.MATCH_PARENT,
+      WindowManager.LayoutParams.MATCH_PARENT,
+      WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+      WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+      PixelFormat.TRANSLUCENT,
+    ).apply { gravity = Gravity.CENTER }
+    try {
+      (getSystemService(WINDOW_SERVICE) as WindowManager).addView(root, params)
+      overlay = root
+      tipoOverlay = "SITE"
+    } catch (_: Exception) {
+      overlay = null
+      tipoOverlay = null
     }
   }
 
@@ -269,6 +433,7 @@ class FocoquestAccessibilityService : AccessibilityService() {
       // A tela já foi removida pelo Android.
     }
     overlay = null
+    tipoOverlay = null
     avisoView = null
     liberarButton = null
   }

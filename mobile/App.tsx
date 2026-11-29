@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useFonts } from 'expo-font';
 import {
   ActivityIndicator,
   AppState,
+  Image,
   KeyboardAvoidingView,
   Platform,
-  SafeAreaView,
   ScrollView,
   StatusBar,
   StyleSheet,
@@ -13,8 +14,11 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import Blocker, { blockerDisponivel } from './modules/focoquest-blocker/src';
 import type { AppInstalado, StatusNativo, UsoAndroid } from './modules/focoquest-blocker/src';
+import { PersonagemPixel } from './src/PersonagemPixel';
+import { FontAwesomeIcon } from './src/FontAwesomeIcon';
 import {
   api,
   API_BASE_URL,
@@ -22,6 +26,7 @@ import {
 } from './src/api';
 import type {
   App,
+  Alarme,
   Categoria,
   Conquista,
   Foco,
@@ -35,18 +40,38 @@ import type {
   UsoApp,
 } from './src/api';
 
-type Aba = 'INICIO' | 'BLOQUEIOS' | 'FOCO' | 'RPG' | 'USO';
+type Aba = 'BLOQUEIO' | 'ESTRITO' | 'INSIGHTS' | 'PERFIL';
+type RotaFluxo = 'NOVO_BLOQUEIO' | 'TEMPO_ATIVO' | 'REVISAO' | 'ESCOLHER_APPS' | 'LIMITE' | 'ANDROID' | 'JORNADA' | 'REGRAS_GLOBAIS';
+type AbaSeletor = 'APPS' | 'WEBS' | 'PALAVRAS';
+type OpcaoApp = {
+  chave: string;
+  nome: string;
+  pacoteAndroid: string | null;
+  appId: string | null;
+  categoria: string;
+  iconeUri: string | null;
+};
+
+const diasSemana = [
+  { valor: 0, rotulo: 'D' },
+  { valor: 1, rotulo: 'S' },
+  { valor: 2, rotulo: 'T' },
+  { valor: 3, rotulo: 'Q' },
+  { valor: 4, rotulo: 'Q' },
+  { valor: 5, rotulo: 'S' },
+  { valor: 6, rotulo: 'S' },
+];
 
 const cores = {
-  fundo: '#0b1118',
-  cartao: '#141e29',
-  borda: '#243443',
-  texto: '#f1f5f9',
-  suave: '#94a3b8',
-  azul: '#38bdf8',
-  verde: '#34d399',
-  vermelho: '#fb7185',
-  amarelo: '#fbbf24',
+  fundo: '#1E1E2A',
+  cartao: '#2C2C3E',
+  borda: '#4A4A5E',
+  texto: '#E8E6F0',
+  suave: '#A9A6B8',
+  azul: '#BB86FC',
+  verde: '#03DAC6',
+  vermelho: '#CF6679',
+  amarelo: '#FFB74D',
 };
 
 function Cartao({ titulo, children }: { titulo?: string; children: React.ReactNode }) {
@@ -106,19 +131,25 @@ function Campo({
       value={valor}
       onChangeText={onChangeText}
       placeholder={placeholder}
-      placeholderTextColor="#64748b"
+      placeholderTextColor={cores.suave}
       keyboardType={keyboardType ?? 'default'}
       autoCapitalize="none"
+      accessibilityLabel={placeholder}
       style={styles.input}
     />
   );
 }
 
-export default function AppPrincipal() {
-  const [aba, setAba] = useState<Aba>('INICIO');
+function TelaFocoQuest() {
+  const [aba, setAba] = useState<Aba>('BLOQUEIO');
+  const [rotaFluxo, setRotaFluxo] = useState<RotaFluxo | null>(null);
+  const [rotaAnteriorSeletor, setRotaAnteriorSeletor] = useState<'REVISAO' | 'LIMITE' | 'REGRAS_GLOBAIS'>('REVISAO');
+  const [rotaAnteriorLimite, setRotaAnteriorLimite] = useState<'NOVO_BLOQUEIO' | null>(null);
+  const [abaSeletor, setAbaSeletor] = useState<AbaSeletor>('APPS');
   const [apps, setApps] = useState<App[]>([]);
   const [perfis, setPerfis] = useState<Perfil[]>([]);
   const [metas, setMetas] = useState<Meta[]>([]);
+  const [alarmes, setAlarmes] = useState<Alarme[]>([]);
   const [foco, setFoco] = useState<Foco | undefined>();
   const [personagem, setPersonagem] = useState<Personagem | undefined>();
   const [semana, setSemana] = useState<Semana | undefined>();
@@ -138,23 +169,38 @@ export default function AppPrincipal() {
   const [buscaApp, setBuscaApp] = useState('');
   const [metaRascunho, setMetaRascunho] = useState<Record<string, string>>({});
   const [nomePerfil, setNomePerfil] = useState('Estudo');
-  const [inicioPerfil, setInicioPerfil] = useState('08:00');
-  const [fimPerfil, setFimPerfil] = useState('12:00');
+  const [intervalos, setIntervalos] = useState([{ inicio: '08:00', fim: '12:00' }]);
+  const [diasSelecionados, setDiasSelecionados] = useState([1, 2, 3, 4, 5]);
+  const [diaInteiro, setDiaInteiro] = useState(false);
+  const [appsSelecionados, setAppsSelecionados] = useState<string[]>([]);
+  const [limiteMinutos, setLimiteMinutos] = useState('60');
+  const [metaEmEdicao, setMetaEmEdicao] = useState<string | null>(null);
+  const [buscaSeletor, setBuscaSeletor] = useState('');
+  const [dominiosBloqueados, setDominiosBloqueados] = useState<string[]>(() => {
+    try { return blockerDisponivel && Blocker ? Blocker.getBlockedSites() : []; } catch { return []; }
+  });
+  const [dominioRascunho, setDominioRascunho] = useState('');
+  const [palavrasChaveBloqueadas, setPalavrasChaveBloqueadas] = useState<string[]>(() => {
+    try { return blockerDisponivel && Blocker ? Blocker.getBlockedKeywords?.() ?? [] : []; } catch { return []; }
+  });
+  const [palavraChaveRascunho, setPalavraChaveRascunho] = useState('');
 
   const atualizarBase = useCallback(async () => {
     setCarregando(true);
     setErro('');
     try {
-      const [listaApps, listaPerfis, listaMetas, sessaoFoco, ficha, semanaAtual, usoAtual] = await Promise.all([
-        api.apps(), api.perfis(), api.metas(), api.focoAtual(), api.personagem(), api.semana(), api.usoApps(),
+      const [listaApps, listaPerfis, listaMetas, listaAlarmes, sessaoFoco, ficha, semanaAtual, usoAtual, inventarioAtual] = await Promise.all([
+        api.apps(), api.perfis(), api.metas(), api.alarmes(), api.focoAtual(), api.personagem(), api.semana(), api.usoApps(), api.inventario(),
       ]);
       setApps(listaApps);
       setPerfis(listaPerfis);
       setMetas(listaMetas);
+      setAlarmes(listaAlarmes);
       setFoco(sessaoFoco);
       setPersonagem(ficha);
       setSemana(semanaAtual);
       setUsoApps(usoAtual);
+      setInventario(inventarioAtual);
     } catch (e) {
       setErro(e instanceof Error ? e.message : 'Não foi possível conectar à API do FocoQuest.');
     } finally {
@@ -185,26 +231,51 @@ export default function AppPrincipal() {
     return () => assinatura.remove();
   }, [atualizarAndroid, atualizarBase]);
 
-  useEffect(() => {
+  const configurarBloqueadorNativo = useCallback(() => {
     if (!blockerDisponivel || !Blocker) return;
     const mapeamentos = apps
       .filter((app) => app.pacoteAndroid !== null)
       .map((app) => ({ pacoteAndroid: app.pacoteAndroid, appId: app.id }));
+    Blocker.configure(API_BASE_URL, JSON.stringify(mapeamentos), JSON.stringify(dominiosBloqueados));
+    Blocker.configureBlockedKeywords?.(JSON.stringify(palavrasChaveBloqueadas));
+  }, [apps, dominiosBloqueados, palavrasChaveBloqueadas]);
+
+  const salvarRegrasGlobaisNativas = useCallback(() => {
+    if (!blockerDisponivel || !Blocker) {
+      throw new Error('Instale o development build Android para salvar os bloqueios neste dispositivo.');
+    }
+    if (palavrasChaveBloqueadas.length > 0 && (!Blocker.configureBlockedKeywords || !Blocker.getBlockedKeywords)) {
+      throw new Error('Atualize o development build Android para salvar palavras-chave.');
+    }
+    configurarBloqueadorNativo();
+    const sitesLidos = [...Blocker.getBlockedSites()].sort();
+    if (JSON.stringify(sitesLidos) !== JSON.stringify([...dominiosBloqueados].sort())) {
+      throw new Error('O Android não confirmou o salvamento dos sites. Tente novamente.');
+    }
+    if (palavrasChaveBloqueadas.length > 0) {
+      const palavrasLidas = [...(Blocker.getBlockedKeywords?.() ?? [])].sort();
+      if (JSON.stringify(palavrasLidas) !== JSON.stringify([...palavrasChaveBloqueadas].sort())) {
+        throw new Error('O Android não confirmou o salvamento das palavras-chave. Tente novamente.');
+      }
+    }
+  }, [configurarBloqueadorNativo, dominiosBloqueados, palavrasChaveBloqueadas]);
+
+  useEffect(() => {
     try {
-      Blocker.configure(API_BASE_URL, JSON.stringify(mapeamentos));
+      configurarBloqueadorNativo();
     } catch {
       // A tela de configuração mostra o estado nativo ao retornar das permissões.
     }
-  }, [apps]);
+  }, [configurarBloqueadorNativo]);
 
   useEffect(() => {
-    if (aba !== 'FOCO') return;
+    if (aba !== 'ESTRITO') return;
     const timer = setInterval(() => setAgora(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [aba]);
 
   useEffect(() => {
-    if (aba !== 'RPG') return;
+    if (aba !== 'PERFIL') return;
     void Promise.all([api.missoes(), api.conquistas(), api.itens(), api.inventario()])
       .then(([m, c, i, inv]) => {
         setMissoes(m);
@@ -265,85 +336,346 @@ export default function AppPrincipal() {
     void executar(() => api.definirMeta(appId, minutos));
   };
 
-  const criarPerfil = () => executar(async () => {
-    const distrações = apps.filter((app) => app.categoria === 'DISTRACAO').map((app) => app.id);
-    await api.criarPerfil({
-      nome: nomePerfil.trim() || 'Novo perfil',
-      apps: distrações,
-      diasDaSemana: [1, 2, 3, 4, 5],
-      inicio: inicioPerfil,
-      fim: fimPerfil,
-    });
-  });
+  const editarMeta = (meta: Meta) => {
+    setMetaEmEdicao(meta.appId);
+    setLimiteMinutos(String(meta.minutos));
+    setRotaAnteriorLimite(null);
+    setRotaFluxo('LIMITE');
+  };
 
   const mapeamentoUso = useMemo(
     () => new Map(usoAndroid.map((uso) => [uso.pacoteAndroid, uso.minutos])),
     [usoAndroid],
+  );
+  const idsEquipados = useMemo(
+    () => (inventario?.inventario ?? []).filter((item) => item.equipado && item.tipo === 'COSMETICO').map((item) => item.id),
+    [inventario],
   );
   const appsFiltrados = useMemo(() => {
     const termo = buscaApp.trim().toLowerCase();
     return appsInstalados.filter((app) => !termo || app.nome.toLowerCase().includes(termo) || app.pacoteAndroid.toLowerCase().includes(termo));
   }, [appsInstalados, buscaApp]);
 
+  const opcoesApps = useMemo<OpcaoApp[]>(() => {
+    if (!blockerDisponivel) return [];
+    return appsInstalados.map((instalado) => {
+      const cadastrado = apps.find((app) => app.pacoteAndroid === instalado.pacoteAndroid);
+      return {
+        chave: instalado.pacoteAndroid,
+        nome: instalado.nome,
+        pacoteAndroid: instalado.pacoteAndroid,
+        appId: cadastrado?.id ?? null,
+        categoria: cadastrado?.categoria ?? 'DISTRACAO',
+        iconeUri: instalado.iconeUri || null,
+      };
+    });
+  }, [apps, appsInstalados]);
+
+  const opcoesAppsFiltradas = useMemo(() => {
+    const termo = buscaSeletor.trim().toLocaleLowerCase('pt-BR');
+    return opcoesApps.filter((opcao) => !termo || opcao.nome.toLocaleLowerCase('pt-BR').includes(termo));
+  }, [buscaSeletor, opcoesApps]);
+
+  const alternarAppSelecionado = (chave: string) => {
+    setAppsSelecionados((atuais) => atuais.includes(chave)
+      ? atuais.filter((item) => item !== chave)
+      : [...atuais, chave]);
+  };
+
+  const alternarDia = (dia: number) => {
+    setDiasSelecionados((atuais) => atuais.includes(dia)
+      ? atuais.filter((item) => item !== dia)
+      : [...atuais, dia].sort((a, b) => a - b));
+  };
+
+  const prepararNovoAgendamento = (rota: 'NOVO_BLOQUEIO' | 'TEMPO_ATIVO') => {
+    setNomePerfil('Estudo');
+    setIntervalos([{ inicio: '08:00', fim: '12:00' }]);
+    setDiasSelecionados([1, 2, 3, 4, 5]);
+    setDiaInteiro(false);
+    setAppsSelecionados([]);
+    setRotaFluxo(rota);
+  };
+
+  const voltarFluxo = () => {
+    if (rotaFluxo === 'ESCOLHER_APPS') {
+      setRotaFluxo(rotaAnteriorSeletor);
+      return;
+    }
+    if (rotaFluxo === 'REVISAO') setRotaFluxo('TEMPO_ATIVO');
+    else if (rotaFluxo === 'TEMPO_ATIVO') setRotaFluxo('NOVO_BLOQUEIO');
+    else if (rotaFluxo === 'LIMITE') {
+      setMetaEmEdicao(null);
+      setRotaFluxo(rotaAnteriorLimite);
+    }
+    else if (rotaFluxo === 'ANDROID' || rotaFluxo === 'JORNADA') setRotaFluxo(null);
+    else if (rotaFluxo === 'NOVO_BLOQUEIO') setRotaFluxo(null);
+    else setRotaFluxo(null);
+  };
+
+  const abrirSeletorApps = (retorno: 'REVISAO' | 'LIMITE' | 'REGRAS_GLOBAIS', abaInicial: AbaSeletor = 'APPS') => {
+    setRotaAnteriorSeletor(retorno);
+    setAbaSeletor(abaInicial);
+    setBuscaSeletor('');
+    setRotaFluxo('ESCOLHER_APPS');
+  };
+
+  const adicionarDominio = () => {
+    const dominio = dominioRascunho.trim().toLowerCase()
+      .replace(/^https?:\/\//, '')
+      .split(/[/?#]/)[0]
+      .replace(/^www\./, '')
+      .replace(/:\d+$/, '');
+    const valido = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(dominio);
+    if (!valido) {
+      setErro('Digite um domínio válido, como example.com.');
+      return;
+    }
+    setErro('');
+    setDominiosBloqueados((atuais) => atuais.includes(dominio) ? atuais : [...atuais, dominio].sort());
+    setDominioRascunho('');
+  };
+
+  const adicionarPalavraChave = () => {
+    const palavra = palavraChaveRascunho.trim().replace(/\s+/g, ' ');
+    if (palavra.length < 2) {
+      setErro('Digite uma palavra-chave com pelo menos 2 caracteres.');
+      return;
+    }
+    setErro('');
+    setPalavrasChaveBloqueadas((atuais) => atuais.some((item) => item.toLocaleLowerCase('pt-BR') === palavra.toLocaleLowerCase('pt-BR'))
+      ? atuais
+      : [...atuais, palavra].sort((a, b) => a.localeCompare(b, 'pt-BR')));
+    setPalavraChaveRascunho('');
+  };
+
+  const resolverIdsSelecionados = async () => {
+    const selecionados = opcoesApps.filter((opcao) => appsSelecionados.includes(opcao.chave));
+    const ids: string[] = [];
+    for (const opcao of selecionados) {
+      if (opcao.appId) {
+        ids.push(opcao.appId);
+      } else if (opcao.pacoteAndroid) {
+        const cadastrado = await api.registrarAndroid({
+          nome: opcao.nome,
+          pacoteAndroid: opcao.pacoteAndroid,
+          categoria: 'DISTRACAO',
+        });
+        ids.push(cadastrado.id);
+      }
+    }
+    return [...new Set(ids)];
+  };
+
+  const salvarAgendamento = async () => {
+    setErro('');
+    setMensagem('');
+    const temRegraSelecionada = appsSelecionados.length > 0 || dominiosBloqueados.length > 0 || palavrasChaveBloqueadas.length > 0;
+    if (!temRegraSelecionada) {
+      setErro('Escolha ao menos um app, site ou palavra-chave para bloquear.');
+      return;
+    }
+    if (appsSelecionados.length === 0) {
+      if (!blockerDisponivel || !Blocker) {
+        setErro('Instale o development build Android para salvar e aplicar bloqueios de sites ou palavras-chave.');
+        return;
+      }
+      if (palavrasChaveBloqueadas.length > 0 && !Blocker.configureBlockedKeywords) {
+        setErro('Atualize o development build Android para aplicar bloqueios por palavra-chave.');
+        return;
+      }
+      try {
+        salvarRegrasGlobaisNativas();
+        setMensagem(statusNativo.acessibilidade
+          ? 'Bloqueio global de site ou palavra-chave salvo e ativo.'
+          : 'Regra global salva. Ative o serviço de acessibilidade para aplicá-la.');
+        setRotaFluxo(null);
+      } catch (e) {
+        setErro(e instanceof Error ? e.message : 'Não foi possível salvar as regras de bloqueio.');
+      }
+      return;
+    }
+    if (diasSelecionados.length === 0) {
+      setErro('Selecione pelo menos um dia da semana.');
+      return;
+    }
+    const faixas = diaInteiro ? [{ inicio: '00:00', fim: '23:59' }] : intervalos;
+    if (faixas.some((faixa) => !/^([01]\d|2[0-3]):[0-5]\d$/.test(faixa.inicio) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(faixa.fim) || faixa.inicio === faixa.fim)) {
+      setErro('Confira os horários. Use HH:MM e escolha horários diferentes.');
+      return;
+    }
+    try {
+      const ids = await resolverIdsSelecionados();
+      if (ids.length === 0) throw new Error('Não foi possível vincular os apps selecionados ao catálogo.');
+      for (let indice = 0; indice < faixas.length; indice += 1) {
+        const faixa = faixas[indice];
+        const perfilCriado = await api.criarPerfil({
+          nome: faixas.length === 1 ? (nomePerfil.trim() || 'Novo bloqueio') : `${nomePerfil.trim() || 'Novo bloqueio'} ${indice + 1}`,
+          apps: ids,
+          diasDaSemana: diasSelecionados,
+          inicio: faixa.inicio,
+          fim: faixa.fim,
+        });
+        setPerfis((atuais) => atuais.some((perfil) => perfil.id === perfilCriado.id) ? atuais : [...atuais, perfilCriado]);
+      }
+      setMensagem('Agendamento criado.');
+      setRotaFluxo(null);
+      await atualizarBase();
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : 'Não foi possível criar o agendamento.');
+    }
+  };
+
+  const salvarLimitesSelecionados = async () => {
+    const minutos = Number(limiteMinutos);
+    if (!Number.isInteger(minutos) || minutos < 1 || (!metaEmEdicao && appsSelecionados.length === 0)) {
+      setErro('Selecione ao menos um app e informe um limite em minutos maior que zero.');
+      return;
+    }
+    setErro('');
+    try {
+      const ids = metaEmEdicao ? [metaEmEdicao] : await resolverIdsSelecionados();
+      if (ids.length === 0) throw new Error('Não foi possível vincular os apps selecionados ao catálogo.');
+      const limitesAtualizados = await Promise.all(ids.map((id) => api.definirMeta(id, minutos)));
+      setMetas((atuais) => {
+        const porApp = new Map(atuais.map((meta) => [meta.appId, meta]));
+        limitesAtualizados.forEach((meta) => porApp.set(meta.appId, meta));
+        return [...porApp.values()];
+      });
+      setMensagem(metaEmEdicao ? 'Limite diário atualizado.' : 'Limite diário salvo.');
+      setMetaEmEdicao(null);
+      setRotaFluxo(null);
+      await atualizarBase();
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : 'Não foi possível salvar o limite.');
+    }
+  };
+
   const renderInicio = () => (
     <>
       <Cartao>
-        <Text style={styles.eyebrow}>SUA JORNADA DE HOJE</Text>
-        <Text style={styles.heroTitle}>Um passo de cada vez.</Text>
-        <Text style={styles.muted}>Escolha o próximo bloco e deixe o FocoQuest cuidar das distrações.</Text>
-        <View style={styles.rowWrap}>
-          <Tag texto={`${personagem?.nivel ?? '—'}º nível`} cor={cores.amarelo} />
-          <Tag texto={`HP ${personagem?.hp ?? '—'}/100`} cor={cores.verde} />
-          <Tag texto={`${foco?.estado === 'FOCO' ? 'Foco em andamento' : `${apps.filter((app) => app.bloqueado).length} apps bloqueados`}`} />
+        <View style={styles.heroCard}>
+          <View style={styles.heroPortrait}><PersonagemPixel estagio={personagem?.estagio ?? 'Aprendiz'} equipados={idsEquipados} tamanho={100} /></View>
+          <View style={styles.heroDetails}>
+            <Text style={styles.eyebrow}>Seu personagem</Text>
+            <Text style={styles.rowTitle}>{personagem?.estagio ?? 'Aventureiro'} · nível {personagem?.nivel ?? 1}</Text>
+            <Text style={styles.smallMuted}>{personagem?.xpTotal ?? 0} XP · {inventario?.moedas ?? personagem?.moedas ?? 0} moedas</Text>
+            <View style={styles.heroProgressTrack}><View style={[styles.heroProgressFill, { width: `${Math.min(100, (((personagem?.xpTotal ?? 0) % Math.max(1, (personagem?.nivel ?? 1) * 100)) / Math.max(1, (personagem?.nivel ?? 1) * 100)) * 100)}%` }]} /></View>
+            <Text style={styles.smallMuted}>HP {inventario?.hp ?? personagem?.hp ?? 0}/100</Text>
+          </View>
         </View>
-        <Acao titulo={foco?.estado === 'FOCO' ? 'Voltar ao bloco de foco' : 'Iniciar foco de 25 min'} onPress={() => foco?.estado === 'FOCO' ? setAba('FOCO') : void iniciarFoco('POMODORO_25')} />
       </Cartao>
       <View style={styles.metricsRow}>
-        <Cartao><Text style={styles.metric}>{semana?.total ?? 0}</Text><Text style={styles.muted}>min de foco na semana</Text></Cartao>
-        <Cartao><Text style={styles.metric}>{personagem?.xpHoje ?? 0}</Text><Text style={styles.muted}>XP ganhos hoje</Text></Cartao>
+        <View style={styles.metricCard}><Text style={styles.metric}>{perfis.filter((perfil) => perfil.ativo).length}</Text><Text style={styles.muted}>agendas ativas</Text></View>
+        <View style={styles.metricCard}><Text style={styles.metric}>{apps.filter((app) => app.bloqueado).length}</Text><Text style={styles.muted}>apps bloqueados agora</Text></View>
       </View>
-      <Cartao titulo="Proteção do Android">
-        <Text style={styles.bodyText}>{statusNativo.acessibilidade ? 'Bloqueio nativo ativo. Os apps vinculados consultam as regras do backend.' : 'Ative o serviço de acessibilidade na aba Bloqueios para proteger apps reais.'}</Text>
-        <Acao titulo="Configurar apps bloqueados" secundario onPress={() => setAba('BLOQUEIOS')} />
-      </Cartao>
-      <Cartao titulo="Agora no catálogo">
-        {apps.slice(0, 5).map((app) => (
-          <View key={app.id} style={styles.listRow}>
-            <View style={styles.appIcon}><Text style={styles.appIconText}>{app.icone}</Text></View>
-            <View style={styles.flex}><Text style={styles.rowTitle}>{app.nome}</Text><Text style={styles.smallMuted}>{app.categoria.toLowerCase()}</Text></View>
-            {app.bloqueado ? <Tag texto="BLOQUEADO" cor={cores.vermelho} /> : <Text style={styles.smallMuted}>livre</Text>}
+      <Cartao titulo="Agendas">
+        <TouchableOpacity onPress={() => prepararNovoAgendamento('NOVO_BLOQUEIO')} style={styles.addSchedule} accessibilityRole="button">
+          <Text style={styles.addScheduleText}>Adicionar</Text>
+        </TouchableOpacity>
+        {perfis.length === 0 ? (
+          <View style={styles.emptyState}>
+            <FontAwesomeIcon name="clock" size={28} style={styles.emptyIcon} />
+            <Text style={styles.rowTitle}>Nenhum bloqueio agendado</Text>
+            <Text style={styles.muted}>Crie uma agenda para escolher horários e apps que quer bloquear.</Text>
+          </View>
+        ) : perfis.map((perfil) => (
+          <View key={perfil.id} style={styles.scheduleCard}>
+            <View style={styles.scheduleIcon}><FontAwesomeIcon name="clock" size={19} /></View>
+            <View style={styles.flex}>
+              <Text style={styles.rowTitle}>{perfil.nome}</Text>
+              <Text style={styles.smallMuted}>{perfil.inicio}–{perfil.fim} · {perfil.apps.length} apps · {perfil.diasDaSemana.length} dias</Text>
+              <Text style={[styles.scheduleState, { color: perfil.ativo ? cores.verde : cores.suave }]}>{perfil.ativo ? (perfil.bloqueandoAgora ? 'Bloqueando agora' : 'Ativa') : 'Pausada'}</Text>
+            </View>
+            <TouchableOpacity
+              onPress={() => void atualizarPerfil(perfil, !perfil.ativo)}
+              style={styles.scheduleToggle}
+              accessibilityRole="switch"
+              accessibilityState={{ checked: perfil.ativo }}
+              accessibilityLabel={perfil.ativo ? `Pausar ${perfil.nome}` : `Ativar ${perfil.nome}`}
+            >
+              <FontAwesomeIcon name={perfil.ativo ? 'pause' : 'play'} size={13} />
+            </TouchableOpacity>
           </View>
         ))}
+      </Cartao>
+      <Cartao titulo="Bloqueios globais">
+        <Text style={styles.bodyText}>Sites e palavras-chave bloqueados fora das agendas.</Text>
+        {dominiosBloqueados.map((dominio) => (
+          <View key={`site-${dominio}`} style={styles.globalRuleRow}>
+            <FontAwesomeIcon name="globe" />
+            <Text style={styles.rowTitle}>{dominio}</Text>
+          </View>
+        ))}
+        {palavrasChaveBloqueadas.map((palavra) => (
+          <View key={`palavra-${palavra}`} style={styles.globalRuleRow}>
+            <FontAwesomeIcon name="hashtag" />
+            <Text style={styles.rowTitle}>{palavra}</Text>
+          </View>
+        ))}
+        {dominiosBloqueados.length === 0 && palavrasChaveBloqueadas.length === 0
+          ? <Text style={styles.muted}>Nenhuma regra global salva.</Text>
+          : null}
+        <Acao titulo="Gerenciar regras" secundario onPress={() => setRotaFluxo('REGRAS_GLOBAIS')} />
+      </Cartao>
+      <Cartao titulo="Limites diários">
+        {metas.length === 0 ? <Text style={styles.muted}>Nenhum limite diário configurado.</Text> : metas.map((meta) => {
+          const app = apps.find((item) => item.id === meta.appId);
+          const progresso = Math.min(100, Math.round((meta.minutosUsados / Math.max(1, meta.minutos)) * 100));
+          return (
+            <View key={meta.appId} style={styles.limitSummary}>
+              <View style={styles.rowBetween}>
+                <View style={styles.flex}>
+                  <Text style={styles.rowTitle}>{app?.nome ?? 'App'}</Text>
+                  <Text style={styles.smallMuted}>{meta.minutosUsados}/{meta.minutos} min</Text>
+                </View>
+                <TouchableOpacity
+                  style={styles.smallAction}
+                  onPress={() => editarMeta(meta)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Alterar limite de ${app?.nome ?? 'app'}`}
+                >
+                  <Text style={styles.smallActionText}>Alterar</Text>
+                </TouchableOpacity>
+              </View>
+              <View style={styles.barTrack}><View style={[styles.barFill, { width: `${progresso}%` }]} /></View>
+            </View>
+          );
+        })}
+        <Acao titulo="Criar limite de uso" secundario onPress={() => { setMetaEmEdicao(null); setAppsSelecionados([]); setLimiteMinutos('60'); setRotaAnteriorLimite(null); setRotaFluxo('LIMITE'); }} />
+      </Cartao>
+      <Cartao titulo="Proteção do Android">
+        <View style={styles.permissionRow}>
+          <Text style={styles.bodyText}>Serviço de bloqueio</Text>
+          <Tag texto={statusNativo.acessibilidade ? 'Ativo' : 'Pendente'} cor={statusNativo.acessibilidade ? cores.verde : cores.amarelo} />
+        </View>
+        <Acao titulo="Configurar apps e permissões" secundario onPress={() => setRotaFluxo('ANDROID')} />
       </Cartao>
     </>
   );
 
   const renderBloqueios = () => (
     <>
-      <Cartao titulo="Bloqueio nativo do Android">
-        <Text style={styles.bodyText}>
-          Para detectar o app em primeiro plano e cobri-lo quando uma regra bloquear, o FocoQuest usa o serviço de Acessibilidade. Ele lê somente o nome do pacote do app aberto; não lê tela, texto digitado ou senhas. O tempo de uso vem da permissão separada de Acesso de uso.
-        </Text>
+      <Cartao titulo="Permissões do Android">
+        <Text style={styles.bodyText}>O FocoQuest usa Acessibilidade para reconhecer o app aberto e aplicar regras. Nos navegadores compatíveis, consulta apenas o domínio visível na barra de endereço; não lê o conteúdo das páginas. Acesso de uso permite mostrar o tempo de tela.</Text>
         {!blockerDisponivel ? (
           <View style={styles.notice}><Text style={styles.noticeText}>Este build não contém o módulo Android. Instale o development build com `npm run android`; Expo Go não carrega serviços nativos locais.</Text></View>
         ) : (
           <>
-            <View style={styles.permissionRow}><Text style={styles.bodyText}>Acesso de uso</Text><Tag texto={statusNativo.acessoUso ? 'ATIVO' : 'PENDENTE'} cor={statusNativo.acessoUso ? cores.verde : cores.amarelo} /></View>
+            <View style={styles.permissionRow}><Text style={styles.bodyText}>Acesso de uso</Text><Tag texto={statusNativo.acessoUso ? 'Ativo' : 'Pendente'} cor={statusNativo.acessoUso ? cores.verde : cores.amarelo} /></View>
             {!statusNativo.acessoUso ? <Acao titulo="Conceder acesso de uso" onPress={() => Blocker?.openUsageAccessSettings()} /> : null}
-            <View style={styles.permissionRow}><Text style={styles.bodyText}>Serviço de acessibilidade</Text><Tag texto={statusNativo.acessibilidade ? 'ATIVO' : 'PENDENTE'} cor={statusNativo.acessibilidade ? cores.verde : cores.amarelo} /></View>
+            <View style={styles.permissionRow}><Text style={styles.bodyText}>Serviço de acessibilidade</Text><Tag texto={statusNativo.acessibilidade ? 'Ativo' : 'Pendente'} cor={statusNativo.acessibilidade ? cores.verde : cores.amarelo} /></View>
             {!statusNativo.acessibilidade ? <Acao titulo="Ativar serviço de bloqueio" onPress={() => Blocker?.openAccessibilitySettings()} /> : null}
-            <Text style={styles.smallMuted}>O Android abrirá as Configurações. Ative “FocoQuest — bloqueio de apps” e volte para atualizar o estado.</Text>
           </>
         )}
       </Cartao>
-
       <Cartao titulo="Apps instalados">
-        <Text style={styles.bodyText}>Vincule cada app ao catálogo do FocoQuest. Os apps de distração entram na regra de foco; perfis e metas continuam editáveis abaixo.</Text>
+        <Text style={styles.bodyText}>Vincule apps ao catálogo para que agendas e limites possam bloqueá-los.</Text>
         <Campo valor={buscaApp} onChangeText={setBuscaApp} placeholder="Buscar app instalado" />
         <View style={styles.rowWrap}>
           {(['DISTRACAO', 'PRODUTIVIDADE', 'ESSENCIAL'] as Categoria[]).map((categoria) => (
             <TouchableOpacity key={categoria} onPress={() => setCategoriaNova(categoria)} style={[styles.categoryChip, categoriaNova === categoria && styles.categoryChipSelected]}>
-              <Text style={[styles.categoryText, categoriaNova === categoria && styles.categoryTextSelected]}>{categoria}</Text>
+              <Text style={[styles.categoryText, categoriaNova === categoria && styles.categoryTextSelected]}>{categoria === 'DISTRACAO' ? 'Distração' : categoria === 'PRODUTIVIDADE' ? 'Produtividade' : 'Essencial'}</Text>
             </TouchableOpacity>
           ))}
         </View>
@@ -353,63 +685,15 @@ export default function AppPrincipal() {
           const minutos = mapeamentoUso.get(instalado.pacoteAndroid) ?? 0;
           return (
             <View key={instalado.pacoteAndroid} style={styles.listRow}>
-              <View style={styles.appIcon}><Text style={styles.appIconText}>{instalado.nome.slice(0, 2).toUpperCase()}</Text></View>
-              <View style={styles.flex}>
-                <Text style={styles.rowTitle}>{instalado.nome}</Text>
-                <Text numberOfLines={1} style={styles.smallMuted}>{minutos} min hoje · {instalado.pacoteAndroid}</Text>
-                {cadastrado ? <Tag texto={cadastrado.categoria} cor={cadastrado.bloqueado ? cores.vermelho : cores.verde} /> : null}
+              <View style={styles.appIcon}>
+                {instalado.iconeUri ? <Image source={{ uri: instalado.iconeUri }} style={styles.appIconImage} resizeMode="contain" /> : <Text style={styles.appIconText}>{instalado.nome.slice(0, 2).toUpperCase()}</Text>}
               </View>
-              {cadastrado ? (
-                cadastrado.categoria === 'DISTRACAO' && perfis.some((perfil) => !perfil.apps.includes(cadastrado.id))
-                  ? <TouchableOpacity onPress={() => void sincronizarPerfis(cadastrado.id)} style={styles.smallAction}><Text style={styles.smallActionText}>Adicionar aos perfis</Text></TouchableOpacity>
-                  : <Tag texto="VINCULADO" cor={cores.verde} />
-              ) : (
-                <TouchableOpacity onPress={() => void registrarApp(instalado)} style={styles.smallAction}><Text style={styles.smallActionText}>Vincular</Text></TouchableOpacity>
-              )}
+              <View style={styles.flex}><Text style={styles.rowTitle}>{instalado.nome}</Text><Text numberOfLines={1} style={styles.smallMuted}>{minutos} min hoje · {instalado.pacoteAndroid}</Text></View>
+              {cadastrado ? <Tag texto="Vinculado" cor={cores.verde} /> : <TouchableOpacity onPress={() => void registrarApp(instalado)} style={styles.smallAction}><Text style={styles.smallActionText}>Vincular</Text></TouchableOpacity>}
             </View>
           );
         })}
         {blockerDisponivel && appsFiltrados.length === 0 ? <Text style={styles.muted}>Nenhum app encontrado.</Text> : null}
-      </Cartao>
-
-      <Cartao titulo="Perfis de horário">
-        {perfis.map((perfil) => (
-          <View key={perfil.id} style={styles.profileCard}>
-            <View style={styles.rowBetween}>
-              <View><Text style={styles.rowTitle}>{perfil.nome}</Text><Text style={styles.smallMuted}>{perfil.inicio}–{perfil.fim} · {perfil.apps.length} apps</Text></View>
-              <Tag texto={perfil.ativo ? 'ATIVO' : 'PAUSADO'} cor={perfil.ativo ? cores.verde : cores.suave} />
-            </View>
-            <View style={styles.rowWrap}>
-              <Acao titulo={perfil.ativo ? 'Desativar perfil' : 'Ativar perfil'} secundario onPress={() => void atualizarPerfil(perfil, !perfil.ativo)} />
-              {[5, 15, 30].map((minutos) => <Acao key={minutos} titulo={`Pausar ${minutos}m`} secundario desabilitado={!perfil.ativo || perfil.pausasRestantesHoje <= 0} onPress={() => void executar(() => api.pausarPerfil(perfil.id, minutos))} />)}
-            </View>
-            {perfil.pausasRestantesHoje >= 0 ? <Text style={styles.smallMuted}>Pausas restantes hoje: {perfil.pausasRestantesHoje}</Text> : null}
-          </View>
-        ))}
-        <Text style={styles.sectionLabel}>Criar perfil para apps de distração</Text>
-        <Campo valor={nomePerfil} onChangeText={setNomePerfil} placeholder="Nome do perfil" />
-        <View style={styles.formRow}>
-          <View style={styles.flex}><Campo valor={inicioPerfil} onChangeText={setInicioPerfil} placeholder="Início HH:MM" /></View>
-          <View style={styles.flex}><Campo valor={fimPerfil} onChangeText={setFimPerfil} placeholder="Fim HH:MM" /></View>
-        </View>
-        <Text style={styles.smallMuted}>Aplica de segunda a sexta aos apps classificados como distração.</Text>
-        <Acao titulo="Criar perfil" onPress={() => void criarPerfil()} />
-      </Cartao>
-
-      <Cartao titulo="Metas diárias">
-        {apps.filter((app) => app.pacoteAndroid !== null && app.categoria !== 'ESSENCIAL').map((app) => {
-          const meta = metas.find((item) => item.appId === app.id);
-          return (
-            <View key={app.id} style={styles.listRow}>
-              <View style={styles.flex}><Text style={styles.rowTitle}>{app.nome}</Text><Text style={styles.smallMuted}>{meta ? `${meta.minutosUsados}/${meta.minutos} min` : 'Sem limite diário'}</Text></View>
-              <View style={styles.limitEdit}>
-                <TextInput keyboardType="numeric" value={metaRascunho[app.id] ?? (meta ? String(meta.minutos) : '')} onChangeText={(value) => setMetaRascunho({ ...metaRascunho, [app.id]: value })} placeholder="min" placeholderTextColor="#64748b" style={styles.limitInput} />
-                <TouchableOpacity onPress={() => salvarMeta(app.id)} style={styles.smallAction}><Text style={styles.smallActionText}>Salvar</Text></TouchableOpacity>
-                {meta ? <TouchableOpacity onPress={() => void executar(() => api.removerMeta(app.id))}><Text style={styles.removeText}>Remover</Text></TouchableOpacity> : null}
-              </View>
-            </View>
-          );
-        })}
       </Cartao>
     </>
   );
@@ -422,7 +706,7 @@ export default function AppPrincipal() {
         <Cartao titulo="Tempo de foco">
           {foco && (foco.estado === 'FOCO' || foco.estado === 'PAUSA') ? (
             <>
-              <Text style={styles.eyebrow}>{foco.nomeDoModo} · {foco.estado === 'FOCO' ? 'FOCO' : 'PAUSA'}</Text>
+              <Text style={styles.eyebrow}>{foco.nomeDoModo} · {foco.estado === 'FOCO' ? 'Foco' : 'Pausa'}</Text>
               <Text style={styles.timer}>{restante}</Text>
               <Text style={styles.muted}>{foco.estado === 'FOCO' ? 'Os apps de distração vinculados ficam bloqueados durante este bloco.' : 'O bloco de foco terminou. Aproveite a pausa.'}</Text>
               {foco.estado === 'FOCO' ? (
@@ -466,6 +750,30 @@ export default function AppPrincipal() {
         })}
         {usoApps.length === 0 ? <Text style={styles.muted}>Sem sessões registradas hoje.</Text> : null}
       </Cartao>
+      <Cartao titulo="Alarmes">
+        {alarmes.length === 0 ? <Text style={styles.muted}>Nenhum alarme configurado.</Text> : alarmes.map((alarme) => {
+          const nomeApp = apps.find((app) => app.id === alarme.appId)?.nome ?? alarme.appId;
+          return (
+            <View key={alarme.id} style={styles.listRow}>
+              <View style={styles.flex}>
+                <Text style={styles.rowTitle}>{nomeApp}</Text>
+                <Text style={styles.smallMuted}>{alarme.horario} · {alarme.ativo ? 'Ativo' : 'Pausado'}</Text>
+              </View>
+              <TouchableOpacity
+                style={[styles.smallAction, styles.removeAlarmAction]}
+                onPress={() => void executar(async () => {
+                  await api.removerAlarme(alarme.id);
+                  setAlarmes((atuais) => atuais.filter((item) => item.id !== alarme.id));
+                })}
+                accessibilityRole="button"
+                accessibilityLabel={`Remover alarme de ${nomeApp}`}
+              >
+                <Text style={styles.removeAlarmText}>Remover</Text>
+              </TouchableOpacity>
+            </View>
+          );
+        })}
+      </Cartao>
       <Cartao titulo="Tempo de tela do Android">
         <Text style={styles.bodyText}>Lido pelo UsageStatsManager após conceder Acesso de uso. O serviço de acessibilidade registra as sessões usadas pelas regras do FocoQuest.</Text>
         {usoAndroid.slice(0, 12).map((uso) => {
@@ -480,9 +788,25 @@ export default function AppPrincipal() {
   const renderRpg = () => (
     <>
       <Cartao titulo="Personagem">
-        <Text style={styles.heroTitle}>{personagem?.estagio ?? 'Aventureiro'} · nível {personagem?.nivel ?? 1}</Text>
-        <View style={styles.rowWrap}><Tag texto={`${personagem?.xpTotal ?? 0} XP`} cor={cores.amarelo} /><Tag texto={`${inventario?.moedas ?? personagem?.moedas ?? 0} moedas`} cor={cores.amarelo} /><Tag texto={`${inventario?.hp ?? personagem?.hp ?? 0} HP`} cor={cores.verde} /></View>
-        <Text style={styles.smallMuted}>XP de hoje: {personagem?.xpHoje ?? 0}/{personagem?.limiteDiarioDeXp ?? 300}</Text>
+        <View style={styles.heroCard}>
+          <View style={styles.heroPortrait}><PersonagemPixel estagio={personagem?.estagio ?? 'Aprendiz'} equipados={idsEquipados} tamanho={150} /></View>
+          <View style={styles.heroDetails}>
+            <Text style={styles.heroTitle}>{personagem?.estagio ?? 'Aventureiro'}</Text>
+            <Text style={styles.rowTitle}>Nível {personagem?.nivel ?? 1}{personagem?.exausto ? ' · Exausto' : ''}</Text>
+            <View style={styles.rowWrap}><Tag texto={`${personagem?.xpTotal ?? 0} XP`} cor={cores.amarelo} /><Tag texto={`${inventario?.moedas ?? personagem?.moedas ?? 0} moedas`} cor={cores.amarelo} /></View>
+            <Text style={styles.smallMuted}>XP hoje: {personagem?.xpHoje ?? 0}/{personagem?.limiteDiarioDeXp ?? 300}</Text>
+            <Text style={styles.smallMuted}>HP {inventario?.hp ?? personagem?.hp ?? 0}/100</Text>
+          </View>
+        </View>
+      </Cartao>
+      <Cartao titulo="Roupinhas equipadas e inventário">
+        {(inventario?.inventario ?? []).filter((item) => item.tipo === 'COSMETICO').length === 0 ? <Text style={styles.muted}>Ainda não há cosméticos no inventário.</Text> : (inventario?.inventario ?? []).filter((item) => item.tipo === 'COSMETICO').map((item) => (
+          <View key={item.id} style={styles.wardrobeRow}>
+            <View style={styles.wardrobeIcon}><FontAwesomeIcon name={item.espaco === 'CABECA' ? 'user' : item.espaco === 'CAPA' ? 'shield' : 'bolt'} /></View>
+            <View style={styles.flex}><Text style={styles.rowTitle}>{item.nome}</Text><Text style={styles.smallMuted}>{item.espaco === 'CABECA' ? 'Cabeça' : item.espaco === 'CAPA' ? 'Capa' : 'Arma'}</Text></View>
+            {item.equipado ? <Tag texto="Equipado" cor={cores.verde} /> : <TouchableOpacity onPress={() => void executar(() => api.equipar(item.id))} style={styles.smallAction}><Text style={styles.smallActionText}>Equipar</Text></TouchableOpacity>}
+          </View>
+        ))}
       </Cartao>
       <Cartao titulo="Missões">
         {[...missoes.diarias, ...missoes.semanais].map((missao) => {
@@ -499,101 +823,544 @@ export default function AppPrincipal() {
         {itens.map((item) => <View key={item.id} style={styles.listRow}><View style={styles.flex}><Text style={styles.rowTitle}>{item.nome}</Text><Text style={styles.smallMuted}>{item.preco} moedas · {item.descricao}</Text></View><TouchableOpacity onPress={() => void executar(() => api.comprar(item.id))} style={styles.smallAction}><Text style={styles.smallActionText}>Comprar</Text></TouchableOpacity></View>)}
       </Cartao>
       <Cartao titulo="Conquistas">
-        {conquistas.map((conquista) => <View key={conquista.codigo} style={styles.listRow}><View style={styles.flex}><Text style={styles.rowTitle}>{conquista.obtida ? '🏅 ' : '🔒 '}{conquista.nome}</Text><Text style={styles.smallMuted}>{conquista.descricao}</Text></View></View>)}
+        {conquistas.map((conquista) => <View key={conquista.codigo} style={styles.listRow}><FontAwesomeIcon name={conquista.obtida ? 'trophy' : 'lock'} color={conquista.obtida ? cores.amarelo : cores.suave} /><View style={styles.flex}><Text style={styles.rowTitle}>{conquista.nome}</Text><Text style={styles.smallMuted}>{conquista.descricao}</Text></View></View>)}
       </Cartao>
     </>
   );
 
-  const tela = aba === 'INICIO' ? renderInicio() : aba === 'BLOQUEIOS' ? renderBloqueios() : aba === 'FOCO' ? renderFoco() : aba === 'RPG' ? renderRpg() : renderUso();
-  const tituloAba: Record<Aba, string> = { INICIO: 'Início', BLOQUEIOS: 'Bloqueios', FOCO: 'Foco', RPG: 'RPG', USO: 'Uso' };
+  const renderTiposDeBloqueio = () => (
+    <>
+      <View style={styles.introBlock}>
+        <Text style={styles.heroTitle}>Criar novo bloqueio</Text>
+        <Text style={styles.muted}>Escolha como quer reduzir as distrações.</Text>
+      </View>
+      <TouchableOpacity style={styles.choiceCard} onPress={() => setRotaFluxo('TEMPO_ATIVO')}>
+        <View style={styles.choiceIcon}><FontAwesomeIcon name="clock" /></View>
+        <View style={styles.flex}><Text style={styles.rowTitle}>Horário</Text><Text style={styles.smallMuted}>Bloqueie apps em horários definidos.</Text></View>
+        <FontAwesomeIcon name="chevronRight" color={cores.suave} />
+      </TouchableOpacity>
+      <TouchableOpacity style={styles.choiceCard} onPress={() => { setAppsSelecionados([]); setRotaAnteriorLimite('NOVO_BLOQUEIO'); setRotaFluxo('LIMITE'); }}>
+        <View style={styles.choiceIcon}><FontAwesomeIcon name="hourglass" /></View>
+        <View style={styles.flex}><Text style={styles.rowTitle}>Limite de uso</Text><Text style={styles.smallMuted}>Defina um limite diário por app.</Text></View>
+        <FontAwesomeIcon name="chevronRight" color={cores.suave} />
+      </TouchableOpacity>
+      {[
+        ['refresh', 'Contagem de inicializações'],
+        ['mapMarker', 'Localização'],
+        ['wifi', 'Wi-Fi'],
+      ].map(([icone, titulo]) => (
+        <View key={titulo} style={[styles.choiceCard, styles.choiceCardDisabled]}>
+          <View style={styles.choiceIcon}><FontAwesomeIcon name={icone as 'refresh' | 'mapMarker' | 'wifi'} /></View>
+          <View style={styles.flex}><Text style={styles.rowTitle}>{titulo}</Text><Text style={styles.smallMuted}>Ainda não disponível nesta fase.</Text></View>
+          <Tag texto="Em breve" cor={cores.suave} />
+        </View>
+      ))}
+      <Cartao titulo="Combinação personalizada">
+        <Text style={styles.bodyText}>Monte uma agenda de horário e escolha os apps que entram nela.</Text>
+        <Acao titulo="Criar combinação" onPress={() => prepararNovoAgendamento('TEMPO_ATIVO')} />
+      </Cartao>
+    </>
+  );
+
+  const renderRegrasGlobais = () => (
+    <>
+      <View style={styles.introBlock}>
+        <Text style={styles.heroTitle}>Bloqueios globais</Text>
+        <Text style={styles.muted}>Essas regras valem a qualquer hora quando o serviço Android está ativo.</Text>
+      </View>
+      <Cartao titulo="Sites">
+        <Text style={styles.bodyText}>{dominiosBloqueados.length ? dominiosBloqueados.join(' · ') : 'Nenhum site salvo.'}</Text>
+        <Acao titulo="Gerenciar sites" secundario onPress={() => abrirSeletorApps('REGRAS_GLOBAIS', 'WEBS')} />
+      </Cartao>
+      <Cartao titulo="Palavras-chave">
+        <Text style={styles.bodyText}>{palavrasChaveBloqueadas.length ? palavrasChaveBloqueadas.join(' · ') : 'Nenhuma palavra-chave salva.'}</Text>
+        <Acao titulo="Gerenciar palavras-chave" secundario onPress={() => abrirSeletorApps('REGRAS_GLOBAIS', 'PALAVRAS')} />
+      </Cartao>
+      <Text style={styles.smallMuted}>A verificação usa somente o endereço visível no navegador.</Text>
+    </>
+  );
+
+  const renderTempoAtivo = () => (
+    <>
+      <View style={styles.introBlock}>
+        <Text style={styles.heroTitle}>Tempo ativo</Text>
+        <Text style={styles.muted}>Escolha quando essa agenda deve bloquear seus apps.</Text>
+      </View>
+      <View style={styles.segmentedControl}>
+        <View style={[styles.segment, styles.segmentActive]}><Text style={styles.segmentTextActive}>Repetir semanalmente</Text></View>
+        <TouchableOpacity onPress={() => setErro('Agendas por intervalo de datas ainda não são suportadas pelo serviço de bloqueio.') } style={[styles.segment, styles.segmentUnavailable]}>
+          <Text style={styles.segmentText}>Intervalo de datas</Text>
+        </TouchableOpacity>
+      </View>
+      <Cartao titulo="Nome da agenda">
+        <Campo valor={nomePerfil} onChangeText={setNomePerfil} placeholder="Ex.: Estudo" />
+      </Cartao>
+      <Cartao titulo="Horários">
+        <TouchableOpacity style={styles.checkRow} onPress={() => setDiaInteiro(!diaInteiro)} accessibilityRole="checkbox" accessibilityState={{ checked: diaInteiro }}>
+          <View style={[styles.checkbox, diaInteiro && styles.checkboxChecked]}>{diaInteiro ? <FontAwesomeIcon name="check" size={12} color="#1A1124" /> : null}</View>
+          <View style={styles.flex}><Text style={styles.rowTitle}>Dia inteiro</Text><Text style={styles.smallMuted}>Das 00:00 às 23:59</Text></View>
+        </TouchableOpacity>
+        {!diaInteiro ? intervalos.map((faixa, indice) => (
+          <View key={`faixa-${indice}`} style={styles.intervalRow}>
+            <View style={styles.timeInputWrap}>
+            <Text style={styles.timeCaption}>Início</Text>
+              <TextInput
+                value={faixa.inicio}
+                onChangeText={(valor) => setIntervalos((atuais) => atuais.map((item, i) => i === indice ? { ...item, inicio: valor } : item))}
+                keyboardType="default"
+                maxLength={5}
+                placeholder="08:00"
+                placeholderTextColor={cores.suave}
+                style={styles.timeInput}
+              />
+            </View>
+            <FontAwesomeIcon name="arrowRight" color={cores.suave} style={styles.intervalSeparator} />
+            <View style={styles.timeInputWrap}>
+            <Text style={styles.timeCaption}>Fim</Text>
+              <TextInput
+                value={faixa.fim}
+                onChangeText={(valor) => setIntervalos((atuais) => atuais.map((item, i) => i === indice ? { ...item, fim: valor } : item))}
+                keyboardType="default"
+                maxLength={5}
+                placeholder="12:00"
+                placeholderTextColor={cores.suave}
+                style={styles.timeInput}
+              />
+            </View>
+            {intervalos.length > 1 ? <TouchableOpacity onPress={() => setIntervalos((atuais) => atuais.filter((_, i) => i !== indice))} style={styles.removeInterval} accessibilityRole="button" accessibilityLabel="Remover horário"><FontAwesomeIcon name="times" color={cores.vermelho} /></TouchableOpacity> : null}
+          </View>
+        )) : <Text style={styles.smallMuted}>A agenda fica ativa durante o dia inteiro selecionado.</Text>}
+        {!diaInteiro ? <TouchableOpacity onPress={() => setIntervalos((atuais) => [...atuais, { inicio: '13:00', fim: '17:00' }])} style={styles.addInterval}>
+          <Text style={styles.addIntervalText}>Adicionar horário</Text>
+        </TouchableOpacity> : null}
+      </Cartao>
+      <Cartao titulo="Repetir em">
+        <View style={styles.weekDays}>
+          {diasSemana.map((dia, indice) => (
+            <TouchableOpacity key={`${dia.valor}-${indice}`} onPress={() => alternarDia(dia.valor)} style={[styles.weekDay, diasSelecionados.includes(dia.valor) && styles.weekDaySelected]} accessibilityRole="checkbox" accessibilityState={{ checked: diasSelecionados.includes(dia.valor) }}>
+              <Text style={[styles.weekDayText, diasSelecionados.includes(dia.valor) && styles.weekDayTextSelected]}>{dia.rotulo}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+        <Text style={styles.smallMuted}>D S T Q Q S S</Text>
+      </Cartao>
+      <Acao titulo="Continuar" onPress={() => setRotaFluxo('REVISAO')} />
+    </>
+  );
+
+  const renderRevisao = () => {
+    const selecionados = opcoesApps.filter((opcao) => appsSelecionados.includes(opcao.chave));
+    const dias = diasSemana.filter((dia) => diasSelecionados.includes(dia.valor)).map((dia) => dia.rotulo).join(' · ');
+    const somenteRegrasGlobais = selecionados.length === 0;
+    return (
+      <>
+        <View style={styles.introBlock}>
+          <Text style={styles.heroTitle}>Novo agendamento</Text>
+          <Text style={styles.muted}>Revise as condições e escolha o que será bloqueado.</Text>
+        </View>
+        {somenteRegrasGlobais ? (
+          <Cartao titulo="Bloqueios globais">
+            <Text style={styles.bodyText}>Sites e palavras-chave são aplicados globalmente e não precisam de um app selecionado nem de uma agenda.</Text>
+          </Cartao>
+        ) : (
+          <Cartao titulo="Condições">
+            <View style={styles.reviewRow}><Text style={styles.reviewLabel}>Agenda</Text><Text style={styles.rowTitle}>{nomePerfil.trim() || 'Novo bloqueio'}</Text></View>
+            <View style={styles.reviewRow}><Text style={styles.reviewLabel}>Horários</Text><Text style={styles.rowTitle}>{diaInteiro ? 'Dia inteiro' : intervalos.map((faixa) => `${faixa.inicio}–${faixa.fim}`).join(', ')}</Text></View>
+            <View style={styles.reviewRow}><Text style={styles.reviewLabel}>Dias</Text><Text style={styles.rowTitle}>{dias || 'Nenhum dia selecionado'}</Text></View>
+          </Cartao>
+        )}
+        <Cartao titulo="Alvos de bloqueio">
+          <TouchableOpacity style={styles.selectionRow} onPress={() => abrirSeletorApps('REVISAO')}>
+            <View style={styles.selectionIcon}><FontAwesomeIcon name="thLarge" /></View>
+            <View style={styles.flex}><Text style={styles.rowTitle}>Apps</Text><Text style={styles.smallMuted}>{selecionados.length ? `${selecionados.length} selecionado(s)` : 'Escolha os apps para bloquear'}</Text></View>
+            <FontAwesomeIcon name="chevronRight" color={cores.suave} />
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.selectionRow} onPress={() => abrirSeletorApps('REVISAO', 'WEBS')}>
+            <View style={styles.selectionIcon}><FontAwesomeIcon name="globe" /></View>
+            <View style={styles.flex}><Text style={styles.rowTitle}>Webs · regra global</Text><Text style={styles.smallMuted}>{dominiosBloqueados.length ? `${dominiosBloqueados.length} domínio(s) bloqueado(s)` : 'Adicionar domínios para bloquear'}</Text></View>
+            <FontAwesomeIcon name="chevronRight" color={cores.suave} />
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.selectionRow} onPress={() => abrirSeletorApps('REVISAO', 'PALAVRAS')}>
+            <View style={styles.selectionIcon}><FontAwesomeIcon name="hashtag" /></View>
+            <View style={styles.flex}><Text style={styles.rowTitle}>Palavras-chave · regra global</Text><Text style={styles.smallMuted}>{palavrasChaveBloqueadas.length ? `${palavrasChaveBloqueadas.length} palavra(s)` : 'Adicionar palavras-chave'}</Text></View>
+            <FontAwesomeIcon name="chevronRight" color={cores.suave} />
+          </TouchableOpacity>
+        </Cartao>
+        <Acao titulo={somenteRegrasGlobais ? 'Concluir bloqueio' : 'Criar agendamento'} onPress={() => void salvarAgendamento()} />
+      </>
+    );
+  };
+
+  const salvarSelecaoDoSeletor = () => {
+    setErro('');
+    if (abaSeletor === 'APPS') {
+      setRotaFluxo(rotaAnteriorSeletor);
+      return;
+    }
+    try {
+      salvarRegrasGlobaisNativas();
+      setMensagem('Regras salvas neste dispositivo.');
+      setRotaFluxo(rotaAnteriorSeletor);
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : 'Não foi possível salvar as regras.');
+    }
+  };
+
+  const renderSeletorApps = () => (
+    <>
+      <View style={styles.introBlock}>
+        <Text style={styles.heroTitle}>Lista de bloqueios</Text>
+        <Text style={styles.muted}>{abaSeletor === 'APPS' ? 'Selecione os apps que entram nesta agenda.' : 'Adicione regras globais de bloqueio.'}</Text>
+      </View>
+      <View style={styles.pickerTabs}>
+        {([
+          ['APPS', 'Apps'], ['WEBS', 'Webs'], ['PALAVRAS', 'Palavras-chave'],
+        ] as [AbaSeletor, string][]).map(([item, titulo]) => (
+          <TouchableOpacity key={item} onPress={() => setAbaSeletor(item)} style={[styles.pickerTab, abaSeletor === item && styles.pickerTabActive]}>
+            <Text style={[styles.pickerTabText, abaSeletor === item && styles.pickerTabTextActive]}>{titulo}</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+      {abaSeletor === 'APPS' ? (
+        <>
+          <Campo valor={buscaSeletor} onChangeText={setBuscaSeletor} placeholder="Buscar apps" />
+          {!blockerDisponivel ? <View style={styles.notice}><Text style={styles.noticeText}>A lista de apps instalados aparece no development build Android.</Text></View> : null}
+          {blockerDisponivel && opcoesApps.length === 0 ? <View style={styles.notice}><Text style={styles.noticeText}>Nenhum app instalado pelo usuário foi encontrado no dispositivo.</Text></View> : null}
+          {['DISTRACAO', 'PRODUTIVIDADE', 'ESSENCIAL'].map((categoria) => {
+            const grupo = opcoesAppsFiltradas.filter((opcao) => opcao.categoria === categoria);
+            if (grupo.length === 0) return null;
+            return (
+              <Cartao key={categoria} titulo={categoria === 'DISTRACAO' ? 'Distrações' : categoria === 'PRODUTIVIDADE' ? 'Produtividade' : 'Essenciais'}>
+                {grupo.map((opcao) => {
+                  const selecionado = appsSelecionados.includes(opcao.chave);
+                  return (
+                    <TouchableOpacity key={opcao.chave} style={styles.appPickerRow} onPress={() => alternarAppSelecionado(opcao.chave)} accessibilityRole="checkbox" accessibilityState={{ checked: selecionado }}>
+                      <View style={styles.appIcon}>
+                        {opcao.iconeUri ? <Image source={{ uri: opcao.iconeUri }} style={styles.appIconImage} resizeMode="contain" /> : <Text style={styles.appIconText}>{opcao.nome.slice(0, 2).toUpperCase()}</Text>}
+                      </View>
+                      <Text style={[styles.rowTitle, styles.flex]}>{opcao.nome}</Text>
+                      <View style={[styles.checkbox, selecionado && styles.checkboxChecked]}>{selecionado ? <FontAwesomeIcon name="check" size={12} color="#1A1124" /> : null}</View>
+                    </TouchableOpacity>
+                  );
+                })}
+              </Cartao>
+            );
+          })}
+          {opcoesAppsFiltradas.length === 0 ? <Cartao><Text style={styles.muted}>Nenhum app encontrado.</Text></Cartao> : null}
+        </>
+      ) : abaSeletor === 'WEBS' ? (
+        <>
+          <Cartao titulo="Domínios bloqueados">
+            <Text style={styles.bodyText}>Digite um domínio, como youtube.com. O domínio e seus subdomínios serão bloqueados nos navegadores compatíveis.</Text>
+            <View style={styles.domainEntry}>
+              <View style={styles.flex}><Campo valor={dominioRascunho} onChangeText={setDominioRascunho} placeholder="youtube.com" /></View>
+              <TouchableOpacity onPress={adicionarDominio} style={styles.domainAdd}><Text style={styles.domainAddText}>Adicionar</Text></TouchableOpacity>
+            </View>
+            {dominiosBloqueados.length === 0 ? <Text style={styles.muted}>Nenhum domínio na lista.</Text> : dominiosBloqueados.map((dominio) => (
+              <View key={dominio} style={styles.domainRow}>
+                <View style={styles.selectionIcon}><FontAwesomeIcon name="globe" /></View>
+                <Text style={[styles.rowTitle, styles.flex]}>{dominio}</Text>
+              <TouchableOpacity onPress={() => setDominiosBloqueados((atuais) => atuais.filter((item) => item !== dominio))} style={styles.removeButton} accessibilityRole="button" accessibilityLabel={`Remover ${dominio}`}><Text style={styles.removeText}>Remover</Text></TouchableOpacity>
+              </View>
+            ))}
+          </Cartao>
+          <View style={styles.notice}><Text style={styles.noticeText}>Essas regras são globais e independentes dos horários das agendas. O serviço consulta apenas o endereço visível na barra do navegador; funciona em Chrome, Samsung Internet, Firefox, Brave, Edge e Opera quando o endereço é exposto pelo Android.</Text></View>
+          {!blockerDisponivel ? <View style={styles.notice}><Text style={styles.noticeText}>Instale o development build Android para persistir e aplicar as regras nativas.</Text></View> : null}
+        </>
+      ) : (
+        <Cartao titulo="Bloqueio por palavras-chave">
+          <Text style={styles.bodyText}>Bloqueia quando a palavra aparece no endereço visível do navegador. O FocoQuest não lê o conteúdo da página.</Text>
+          <View style={styles.domainEntry}>
+            <View style={styles.flex}><Campo valor={palavraChaveRascunho} onChangeText={setPalavraChaveRascunho} placeholder="ex.: shorts" /></View>
+            <TouchableOpacity onPress={adicionarPalavraChave} style={styles.domainAdd}><Text style={styles.domainAddText}>Adicionar</Text></TouchableOpacity>
+          </View>
+          {palavrasChaveBloqueadas.length === 0 ? <Text style={styles.muted}>Nenhuma palavra-chave na lista.</Text> : palavrasChaveBloqueadas.map((palavra) => (
+            <View key={palavra} style={styles.domainRow}>
+              <View style={styles.selectionIcon}><FontAwesomeIcon name="hashtag" /></View>
+              <Text style={[styles.rowTitle, styles.flex]}>{palavra}</Text>
+              <TouchableOpacity onPress={() => setPalavrasChaveBloqueadas((atuais) => atuais.filter((item) => item !== palavra))} style={styles.removeButton} accessibilityRole="button" accessibilityLabel={`Remover palavra-chave ${palavra}`}><Text style={styles.removeText}>Remover</Text></TouchableOpacity>
+            </View>
+          ))}
+          <View style={styles.notice}><Text style={styles.noticeText}>A correspondência é feita somente no endereço que o navegador expõe à acessibilidade do Android.</Text></View>
+          {!blockerDisponivel ? <View style={styles.notice}><Text style={styles.noticeText}>Instale o development build Android para persistir e aplicar as regras.</Text></View> : null}
+          {blockerDisponivel && !Blocker?.configureBlockedKeywords ? <View style={styles.notice}><Text style={styles.noticeText}>Atualize o development build Android para salvar e aplicar palavras-chave.</Text></View> : null}
+        </Cartao>
+      )}
+      <View style={styles.stickyAction}>
+        <Text style={styles.smallMuted}>{abaSeletor === 'APPS' ? `${appsSelecionados.length} selecionado(s)` : abaSeletor === 'WEBS' ? `${dominiosBloqueados.length} domínio(s)` : `${palavrasChaveBloqueadas.length} palavra(s)`}</Text>
+        <Acao titulo={abaSeletor === 'APPS' ? 'Salvar seleção' : 'Salvar regras'} onPress={salvarSelecaoDoSeletor} />
+      </View>
+    </>
+  );
+
+  const renderLimite = () => {
+    const selecionados = opcoesApps.filter((opcao) => appsSelecionados.includes(opcao.chave));
+    const appEmEdicao = metaEmEdicao ? apps.find((app) => app.id === metaEmEdicao) : undefined;
+    return (
+      <>
+        <View style={styles.introBlock}>
+          <Text style={styles.heroTitle}>{metaEmEdicao ? 'Editar limite' : 'Limite de uso'}</Text>
+          <Text style={styles.muted}>{metaEmEdicao ? 'Altere o tempo máximo diário deste app.' : 'Defina o tempo máximo por dia para os apps escolhidos.'}</Text>
+        </View>
+        <Cartao titulo={metaEmEdicao ? 'App' : 'Apps'}>
+          {metaEmEdicao ? (
+            <View style={styles.selectionRow}>
+              <View style={styles.selectionIcon}><FontAwesomeIcon name="thLarge" /></View>
+              <View style={styles.flex}><Text style={styles.rowTitle}>{appEmEdicao?.nome ?? metaEmEdicao}</Text><Text style={styles.smallMuted}>Limite atual: {metas.find((meta) => meta.appId === metaEmEdicao)?.minutos ?? limiteMinutos} min por dia</Text></View>
+            </View>
+          ) : (
+            <TouchableOpacity style={styles.selectionRow} onPress={() => abrirSeletorApps('LIMITE')}>
+              <View style={styles.selectionIcon}><FontAwesomeIcon name="thLarge" /></View>
+              <View style={styles.flex}><Text style={styles.rowTitle}>{selecionados.length ? selecionados.map((app) => app.nome).join(', ') : 'Escolher apps'}</Text><Text style={styles.smallMuted}>{selecionados.length ? `${selecionados.length} selecionado(s)` : 'Toque para selecionar'}</Text></View>
+              <FontAwesomeIcon name="chevronRight" color={cores.suave} />
+            </TouchableOpacity>
+          )}
+        </Cartao>
+        <Cartao titulo="Tempo permitido por dia">
+          <View style={styles.durationRow}>
+            <TextInput value={limiteMinutos} onChangeText={setLimiteMinutos} keyboardType="numeric" style={styles.durationInput} />
+            <Text style={styles.rowTitle}>minutos</Text>
+          </View>
+          <Text style={styles.smallMuted}>O bloqueio será aplicado quando o limite diário for atingido.</Text>
+        </Cartao>
+        <Acao titulo={metaEmEdicao ? 'Salvar alteração' : 'Salvar limite'} onPress={() => void salvarLimitesSelecionados()} />
+      </>
+    );
+  };
+
+  const renderPerfil = () => (
+    <>
+      <Cartao titulo="Perfil">
+        <Text style={styles.heroTitle}>{personagem?.estagio ?? 'Aventureiro'} · nível {personagem?.nivel ?? 1}</Text>
+        <View style={styles.rowWrap}><Tag texto={`${personagem?.xpTotal ?? 0} XP`} cor={cores.amarelo} /><Tag texto={`${inventario?.moedas ?? personagem?.moedas ?? 0} moedas`} cor={cores.amarelo} /><Tag texto={`${inventario?.hp ?? personagem?.hp ?? 0} HP`} cor={cores.verde} /></View>
+        <Text style={styles.smallMuted}>XP de hoje: {personagem?.xpHoje ?? 0}/{personagem?.limiteDiarioDeXp ?? 300}</Text>
+      </Cartao>
+      <TouchableOpacity style={styles.choiceCard} onPress={() => setRotaFluxo('JORNADA')}>
+        <View style={styles.choiceIcon}><FontAwesomeIcon name="trophy" color={cores.amarelo} /></View>
+        <View style={styles.flex}><Text style={styles.rowTitle}>Jornada e conquistas</Text><Text style={styles.smallMuted}>Missões, loja e conquistas</Text></View><FontAwesomeIcon name="chevronRight" color={cores.suave} />
+      </TouchableOpacity>
+      <TouchableOpacity style={styles.choiceCard} onPress={() => setRotaFluxo('ANDROID')}>
+        <View style={styles.choiceIcon}><FontAwesomeIcon name="thLarge" /></View>
+        <View style={styles.flex}><Text style={styles.rowTitle}>Apps e permissões</Text><Text style={styles.smallMuted}>Gerenciar integração com Android</Text></View><FontAwesomeIcon name="chevronRight" color={cores.suave} />
+      </TouchableOpacity>
+      <Cartao titulo="Sobre o FocoQuest">
+        <Text style={styles.bodyText}>Acompanhe seu foco, configure bloqueios e avance na sua jornada.</Text>
+        <Text style={styles.smallMuted}>Versão móvel Android</Text>
+      </Cartao>
+    </>
+  );
+
+  const renderFluxo = () => {
+    if (rotaFluxo === 'NOVO_BLOQUEIO') return renderTiposDeBloqueio();
+    if (rotaFluxo === 'TEMPO_ATIVO') return renderTempoAtivo();
+    if (rotaFluxo === 'REVISAO') return renderRevisao();
+    if (rotaFluxo === 'ESCOLHER_APPS') return renderSeletorApps();
+    if (rotaFluxo === 'LIMITE') return renderLimite();
+    if (rotaFluxo === 'ANDROID') return renderBloqueios();
+    if (rotaFluxo === 'REGRAS_GLOBAIS') return renderRegrasGlobais();
+    return renderRpg();
+  };
+
+  const tituloAba: Record<Aba, string> = {
+    BLOQUEIO: 'Bloqueio',
+    ESTRITO: 'Modo Estrito',
+    INSIGHTS: 'Insights',
+    PERFIL: 'Perfil',
+  };
+  const tituloRota: Record<RotaFluxo, string> = {
+    NOVO_BLOQUEIO: 'Novo bloqueio',
+    TEMPO_ATIVO: 'Tempo ativo',
+    REVISAO: 'Revisão',
+    ESCOLHER_APPS: 'Apps bloqueados',
+    LIMITE: 'Limite de uso',
+    ANDROID: 'Apps e permissões',
+    JORNADA: 'Jornada',
+    REGRAS_GLOBAIS: 'Bloqueios globais',
+  };
+  const tela = rotaFluxo
+    ? renderFluxo()
+    : aba === 'BLOQUEIO'
+      ? renderInicio()
+      : aba === 'ESTRITO'
+        ? renderFoco()
+        : aba === 'INSIGHTS'
+          ? renderUso()
+          : renderPerfil();
 
   return (
-    <SafeAreaView style={styles.safe}>
-      <StatusBar barStyle="light-content" backgroundColor={cores.fundo} />
+    <SafeAreaView style={styles.safe} edges={['top', 'right', 'bottom', 'left']}>
+      <StatusBar barStyle="light-content" />
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={styles.header}>
-          <View><Text style={styles.brand}>FOCOQUEST</Text><Text style={styles.headerTitle}>{tituloAba[aba]}</Text></View>
-          <TouchableOpacity onPress={() => { void atualizarBase(); atualizarAndroid(); }} accessibilityLabel="Atualizar dados"><Text style={styles.refresh}>↻</Text></TouchableOpacity>
+          <View style={styles.headerIdentity}>
+            {rotaFluxo ? <TouchableOpacity onPress={voltarFluxo} style={styles.backButton} accessibilityRole="button" accessibilityLabel="Voltar"><FontAwesomeIcon name="angleLeft" size={22} color={cores.texto} /></TouchableOpacity> : null}
+            <View><Text style={styles.brand}>FocoQuest</Text><Text style={styles.headerTitle}>{rotaFluxo ? tituloRota[rotaFluxo] : tituloAba[aba]}</Text></View>
+          </View>
+          {!rotaFluxo ? <TouchableOpacity onPress={() => { void atualizarBase(); atualizarAndroid(); }} style={styles.iconButton} accessibilityRole="button" accessibilityLabel="Atualizar dados"><FontAwesomeIcon name="refresh" size={18} /></TouchableOpacity> : null}
         </View>
         {erro ? <TouchableOpacity onPress={() => setErro('')} style={styles.errorBanner}><Text style={styles.errorText}>{erro}</Text></TouchableOpacity> : null}
         {mensagem ? <TouchableOpacity onPress={() => setMensagem('')} style={styles.successBanner}><Text style={styles.successText}>{mensagem}</Text></TouchableOpacity> : null}
         {carregando && apps.length === 0 ? <View style={styles.loading}><ActivityIndicator color={cores.azul} /><Text style={styles.muted}>Conectando à API…</Text></View> : (
           <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
             {tela}
-            <Text style={styles.apiAddress}>API: {API_BASE_URL}</Text>
+            {rotaFluxo === null ? <Text style={styles.apiAddress}>API: {API_BASE_URL}</Text> : null}
           </ScrollView>
         )}
-        <View style={styles.tabs}>
-          {(['INICIO', 'BLOQUEIOS', 'FOCO', 'RPG', 'USO'] as Aba[]).map((item) => (
+        {!rotaFluxo ? <View style={styles.tabs}>
+          {(['BLOQUEIO', 'ESTRITO', 'INSIGHTS', 'PERFIL'] as Aba[]).map((item) => (
             <TouchableOpacity key={item} onPress={() => setAba(item)} style={styles.tab} accessibilityRole="tab" accessibilityState={{ selected: aba === item }}>
+              <FontAwesomeIcon name={item === 'BLOQUEIO' ? 'shield' : item === 'ESTRITO' ? 'clock' : item === 'INSIGHTS' ? 'barChart' : 'user'} color={aba === item ? cores.azul : cores.suave} />
               <Text style={[styles.tabText, aba === item && styles.tabTextActive]}>{tituloAba[item]}</Text>
             </TouchableOpacity>
           ))}
-        </View>
+        </View> : null}
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
+export default function AppPrincipal() {
+  const [fontesCarregadas] = useFonts({
+    FocoQuestFontAwesome: require('./assets/fonts/FontAwesome.ttf'),
+  });
+  if (!fontesCarregadas) {
+    return <View style={styles.fontLoading}><ActivityIndicator color={cores.azul} /></View>;
+  }
+  return (
+    <SafeAreaProvider>
+      <TelaFocoQuest />
+    </SafeAreaProvider>
+  );
+}
+
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: cores.fundo },
+  fontLoading: { flex: 1, backgroundColor: cores.fundo, alignItems: 'center', justifyContent: 'center' },
   flex: { flex: 1 },
+  headerIdentity: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   header: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  brand: { fontSize: 10, fontWeight: '800', letterSpacing: 2.5, color: cores.azul },
+  backButton: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+  brand: { fontSize: 12, fontWeight: '700', color: cores.azul },
   headerTitle: { marginTop: 4, color: cores.texto, fontSize: 23, fontWeight: '800' },
-  refresh: { color: cores.azul, fontSize: 30, paddingHorizontal: 8 },
+  iconButton: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   content: { paddingHorizontal: 16, paddingBottom: 24, gap: 12 },
-  card: { backgroundColor: cores.cartao, borderColor: cores.borda, borderWidth: 1, borderRadius: 18, padding: 16, marginBottom: 12 },
+  card: { backgroundColor: cores.cartao, borderRadius: 16, padding: 16, marginBottom: 10 },
   cardTitle: { color: cores.texto, fontWeight: '800', fontSize: 17, marginBottom: 12 },
-  eyebrow: { color: cores.azul, fontWeight: '800', letterSpacing: 1.4, fontSize: 11 },
+  eyebrow: { color: cores.azul, fontWeight: '700', fontSize: 13 },
   heroTitle: { color: cores.texto, fontSize: 24, fontWeight: '800', marginTop: 8, marginBottom: 8 },
-  bodyText: { color: '#d7e0ea', fontSize: 14, lineHeight: 21, marginBottom: 10 },
-  muted: { color: cores.suave, fontSize: 14, lineHeight: 20 },
-  smallMuted: { color: cores.suave, fontSize: 11, lineHeight: 16, marginTop: 3 },
+  bodyText: { color: cores.texto, fontSize: 15, lineHeight: 22, marginBottom: 10 },
+  muted: { color: cores.suave, fontSize: 15, lineHeight: 22 },
+  smallMuted: { color: cores.suave, fontSize: 13, lineHeight: 18, marginTop: 3 },
   rowWrap: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 10, marginBottom: 8 },
   metricsRow: { flexDirection: 'row', gap: 10 },
+  metricCard: { flex: 1, backgroundColor: cores.cartao, borderRadius: 18, padding: 16 },
   metric: { color: cores.texto, fontWeight: '900', fontSize: 28, marginBottom: 4 },
   tag: { alignSelf: 'flex-start', borderWidth: 1, paddingHorizontal: 9, paddingVertical: 5, borderRadius: 99, marginTop: 5 },
-  tagText: { fontSize: 9, fontWeight: '900', letterSpacing: 0.4 },
-  button: { backgroundColor: '#0284c7', borderRadius: 12, paddingVertical: 12, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center', marginTop: 7, minHeight: 42 },
-  buttonSecondary: { backgroundColor: '#1d2c3a', borderWidth: 1, borderColor: '#34495c' },
+  tagText: { fontSize: 12, fontWeight: '700' },
+  button: { backgroundColor: cores.azul, borderRadius: 12, paddingVertical: 12, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center', marginTop: 7, minHeight: 48 },
+  buttonSecondary: { backgroundColor: cores.fundo, borderWidth: 1, borderColor: cores.borda },
   buttonDisabled: { opacity: 0.45 },
-  buttonText: { color: 'white', fontSize: 13, fontWeight: '800' },
-  buttonTextSecondary: { color: '#cbd5e1' },
-  listRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9, borderTopColor: '#22313f', borderTopWidth: StyleSheet.hairlineWidth },
-  appIcon: { width: 39, height: 39, borderRadius: 12, backgroundColor: '#203449', alignItems: 'center', justifyContent: 'center' },
+  buttonText: { color: '#1A1124', fontSize: 15, fontWeight: '700' },
+  buttonTextSecondary: { color: cores.texto },
+  listRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9, borderTopColor: cores.borda, borderTopWidth: StyleSheet.hairlineWidth },
+  appIcon: { width: 39, height: 39, borderRadius: 12, backgroundColor: '#3A2F52', alignItems: 'center', justifyContent: 'center' },
   appIconText: { color: cores.azul, fontSize: 11, fontWeight: '900' },
-  rowTitle: { color: cores.texto, fontSize: 13, fontWeight: '700' },
+  rowTitle: { color: cores.texto, fontSize: 15, fontWeight: '600' },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   permissionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10, marginBottom: 4 },
-  notice: { backgroundColor: '#3a2c13', borderRadius: 12, borderColor: '#80631f', borderWidth: 1, padding: 12, marginTop: 8 },
-  noticeText: { color: '#fcd77e', fontSize: 13, lineHeight: 19 },
-  input: { backgroundColor: '#0c141d', borderColor: '#314357', borderWidth: 1, borderRadius: 10, color: cores.texto, paddingHorizontal: 12, paddingVertical: 10, marginTop: 8, minHeight: 42, fontSize: 14 },
-  categoryChip: { borderRadius: 30, borderColor: '#334155', borderWidth: 1, paddingHorizontal: 10, paddingVertical: 7 },
-  categoryChipSelected: { backgroundColor: '#0b4866', borderColor: cores.azul },
-  categoryText: { color: cores.suave, fontSize: 9, fontWeight: '800' },
-  categoryTextSelected: { color: '#bae6fd' },
-  smallAction: { backgroundColor: '#0b4866', borderColor: '#1478a7', borderWidth: 1, borderRadius: 9, paddingHorizontal: 9, paddingVertical: 8, marginLeft: 4 },
-  smallActionText: { color: '#bae6fd', fontWeight: '800', fontSize: 10 },
-  profileCard: { paddingVertical: 10, borderTopColor: '#22313f', borderTopWidth: StyleSheet.hairlineWidth },
-  sectionLabel: { color: '#cbd5e1', fontSize: 13, fontWeight: '800', marginTop: 12 },
+  notice: { backgroundColor: '#3B2F1C', borderRadius: 12, borderColor: cores.amarelo, borderWidth: 1, padding: 12, marginTop: 8 },
+  noticeText: { color: cores.amarelo, fontSize: 13, lineHeight: 19 },
+  input: { backgroundColor: cores.fundo, borderColor: cores.borda, borderWidth: 1, borderRadius: 10, color: cores.texto, paddingHorizontal: 12, paddingVertical: 10, marginTop: 8, minHeight: 48, fontSize: 15 },
+  categoryChip: { borderRadius: 30, borderColor: cores.borda, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 7 },
+  categoryChipSelected: { backgroundColor: '#3A2F52', borderColor: cores.azul },
+  categoryText: { color: cores.suave, fontSize: 12, fontWeight: '600' },
+  categoryTextSelected: { color: cores.azul },
+  smallAction: { minHeight: 44, minWidth: 48, backgroundColor: '#3A2F52', borderColor: cores.azul, borderWidth: 1, borderRadius: 9, paddingHorizontal: 12, paddingVertical: 9, marginLeft: 4, alignItems: 'center', justifyContent: 'center' },
+  smallActionText: { color: cores.azul, fontWeight: '700', fontSize: 13 },
+  profileCard: { paddingVertical: 10, borderTopColor: cores.borda, borderTopWidth: StyleSheet.hairlineWidth },
+  sectionLabel: { color: cores.texto, fontSize: 13, fontWeight: '800', marginTop: 12 },
   formRow: { flexDirection: 'row', gap: 9 },
   limitEdit: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  limitInput: { width: 53, color: cores.texto, textAlign: 'center', backgroundColor: '#0c141d', borderColor: '#314357', borderWidth: 1, borderRadius: 8, paddingVertical: 7 },
+  limitInput: { width: 53, color: cores.texto, textAlign: 'center', backgroundColor: cores.fundo, borderColor: cores.borda, borderWidth: 1, borderRadius: 8, paddingVertical: 7 },
   removeText: { color: cores.vermelho, fontSize: 10, marginLeft: 4 },
+  removeAlarmAction: { backgroundColor: 'transparent', borderColor: cores.vermelho },
+  removeAlarmText: { color: cores.vermelho, fontWeight: '700', fontSize: 13 },
   timer: { color: cores.texto, fontVariant: ['tabular-nums'], fontSize: 58, fontWeight: '900', textAlign: 'center', marginVertical: 18 },
   barRow: { flexDirection: 'row', gap: 8, alignItems: 'center', marginTop: 10 },
-  barTrack: { flex: 1, height: 9, backgroundColor: '#253647', borderRadius: 99, overflow: 'hidden', marginVertical: 5 },
+  barTrack: { flex: 1, height: 9, backgroundColor: cores.fundo, borderRadius: 99, overflow: 'hidden', marginVertical: 5 },
   barFill: { backgroundColor: cores.azul, height: '100%', borderRadius: 99 },
-  mission: { paddingVertical: 11, borderTopColor: '#22313f', borderTopWidth: StyleSheet.hairlineWidth },
-  tabs: { flexDirection: 'row', backgroundColor: '#0f1822', borderTopWidth: 1, borderTopColor: cores.borda, paddingBottom: Platform.OS === 'android' ? 4 : 8 },
-  tab: { flex: 1, paddingVertical: 14, alignItems: 'center' },
-  tabText: { fontSize: 10, color: '#728397', fontWeight: '700' },
+  mission: { paddingVertical: 11, borderTopColor: cores.borda, borderTopWidth: StyleSheet.hairlineWidth },
+  tabs: { flexDirection: 'row', backgroundColor: cores.cartao, borderTopWidth: 1, borderTopColor: cores.borda, paddingBottom: Platform.OS === 'android' ? 4 : 8 },
+  tab: { flex: 1, minHeight: 56, paddingVertical: 8, alignItems: 'center', justifyContent: 'center', gap: 4 },
+  tabText: { fontSize: 12, color: cores.suave, fontWeight: '600' },
   tabTextActive: { color: cores.azul },
-  errorBanner: { backgroundColor: '#4b1f2b', paddingHorizontal: 16, paddingVertical: 10 },
-  errorText: { color: '#fecdd3', fontSize: 12 },
-  successBanner: { backgroundColor: '#123b31', paddingHorizontal: 16, paddingVertical: 8 },
-  successText: { color: '#a7f3d0', fontSize: 12 },
+  errorBanner: { backgroundColor: '#3D2029', paddingHorizontal: 16, paddingVertical: 10 },
+  errorText: { color: cores.vermelho, fontSize: 12 },
+  successBanner: { backgroundColor: '#1F3D3B', paddingHorizontal: 16, paddingVertical: 8 },
+  successText: { color: cores.verde, fontSize: 12 },
   loading: { flex: 1, gap: 12, alignItems: 'center', justifyContent: 'center' },
-  apiAddress: { textAlign: 'center', color: '#506174', fontSize: 9, paddingVertical: 10 },
+  apiAddress: { textAlign: 'center', color: cores.suave, fontSize: 9, paddingVertical: 10 },
+  introBlock: { paddingHorizontal: 2, paddingTop: 2, paddingBottom: 4 },
+  addSchedule: { alignSelf: 'flex-end', minHeight: 48, justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, backgroundColor: '#3A2F52', borderWidth: 1, borderColor: cores.azul, marginBottom: 8 },
+  addScheduleText: { color: cores.azul, fontSize: 14, fontWeight: '600' },
+  emptyState: { alignItems: 'center', paddingVertical: 22, gap: 7 },
+  emptyIcon: { marginBottom: 4 },
+  scheduleCard: { flexDirection: 'row', alignItems: 'center', gap: 11, paddingVertical: 12, borderTopColor: cores.borda, borderTopWidth: StyleSheet.hairlineWidth },
+  scheduleIcon: { width: 42, height: 42, borderRadius: 14, backgroundColor: '#3A2F52', alignItems: 'center', justifyContent: 'center' },
+  scheduleState: { fontSize: 13, fontWeight: '600', marginTop: 4 },
+  scheduleToggle: { width: 48, height: 48, borderRadius: 24, backgroundColor: cores.fundo, borderWidth: 1, borderColor: cores.borda, alignItems: 'center', justifyContent: 'center' },
+  limitSummary: { paddingVertical: 9, borderTopColor: cores.borda, borderTopWidth: StyleSheet.hairlineWidth },
+  choiceCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: cores.cartao, borderRadius: 16, padding: 14 },
+  choiceCardDisabled: { opacity: 0.65 },
+  choiceIcon: { width: 42, height: 42, borderRadius: 14, backgroundColor: '#3A2F52', alignItems: 'center', justifyContent: 'center' },
+  segmentedControl: { flexDirection: 'row', padding: 4, backgroundColor: cores.cartao, borderRadius: 12, borderWidth: 1, borderColor: cores.borda },
+  segment: { flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 9, paddingHorizontal: 8 },
+  segmentActive: { backgroundColor: '#3A2F52' },
+  segmentUnavailable: { opacity: 0.55 },
+  segmentText: { color: cores.suave, fontSize: 13, fontWeight: '600', textAlign: 'center' },
+  segmentTextActive: { color: cores.azul, fontSize: 13, fontWeight: '700', textAlign: 'center' },
+  checkRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, minHeight: 48 },
+  checkbox: { width: 22, height: 22, borderRadius: 6, borderWidth: 1.5, borderColor: cores.suave, alignItems: 'center', justifyContent: 'center' },
+  checkboxChecked: { backgroundColor: cores.azul, borderColor: cores.azul },
+  intervalRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingVertical: 8, borderTopColor: cores.borda, borderTopWidth: StyleSheet.hairlineWidth },
+  timeInputWrap: { flex: 1 },
+  timeCaption: { color: cores.suave, fontSize: 12, fontWeight: '600', marginBottom: 3 },
+  timeInput: { color: cores.texto, backgroundColor: cores.fundo, borderWidth: 1, borderColor: cores.borda, borderRadius: 10, minHeight: 48, paddingHorizontal: 12, textAlign: 'center', fontSize: 16, fontWeight: '700' },
+  intervalSeparator: { color: cores.suave, paddingBottom: 12 },
+  removeInterval: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+  addInterval: { minHeight: 48, justifyContent: 'center', marginTop: 8, paddingVertical: 10 },
+  addIntervalText: { color: cores.azul, fontSize: 12, fontWeight: '800' },
+  weekDays: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 5 },
+  weekDay: { width: 42, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: cores.fundo, borderWidth: 1, borderColor: cores.borda },
+  weekDaySelected: { backgroundColor: cores.azul, borderColor: cores.azul },
+  weekDayText: { color: cores.suave, fontWeight: '800' },
+  weekDayTextSelected: { color: '#1A1124' },
+  reviewRow: { paddingVertical: 9, borderTopColor: cores.borda, borderTopWidth: StyleSheet.hairlineWidth },
+  reviewLabel: { color: cores.suave, fontSize: 13, fontWeight: '600', marginBottom: 4 },
+  selectionRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, borderTopColor: cores.borda, borderTopWidth: StyleSheet.hairlineWidth },
+  selectionDisabled: { opacity: 0.62 },
+  selectionIcon: { width: 38, height: 38, borderRadius: 12, backgroundColor: '#3A2F52', alignItems: 'center', justifyContent: 'center' },
+  pickerTabs: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: cores.borda },
+  pickerTab: { flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6, borderBottomWidth: 2, borderBottomColor: 'transparent' },
+  pickerTabActive: { borderBottomColor: cores.azul },
+  pickerTabText: { color: cores.suave, fontSize: 13, fontWeight: '600', textAlign: 'center' },
+  pickerTabTextActive: { color: cores.azul },
+  appPickerRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 56, paddingVertical: 10, borderTopColor: cores.borda, borderTopWidth: StyleSheet.hairlineWidth },
+  stickyAction: { paddingTop: 8, paddingBottom: 12, backgroundColor: cores.fundo },
+  durationRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  durationInput: { width: 100, color: cores.texto, backgroundColor: cores.fundo, borderWidth: 1, borderColor: cores.borda, borderRadius: 10, padding: 12, fontSize: 20, fontWeight: '800', textAlign: 'center' },
+  appIconImage: { width: 34, height: 34, borderRadius: 9 },
+  heroCard: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  heroPortrait: { width: 100, minHeight: 106, borderRadius: 16, backgroundColor: cores.cartao, alignItems: 'center', justifyContent: 'center' },
+  heroDetails: { flex: 1, minWidth: 0 },
+  heroProgressTrack: { height: 7, backgroundColor: cores.fundo, borderRadius: 99, overflow: 'hidden', marginVertical: 7 },
+  heroProgressFill: { height: '100%', backgroundColor: cores.azul, borderRadius: 99 },
+  wardrobeRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9, borderTopColor: cores.borda, borderTopWidth: StyleSheet.hairlineWidth },
+  wardrobeIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: '#3A2F52', alignItems: 'center', justifyContent: 'center' },
+  domainEntry: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  domainAdd: { marginTop: 8, paddingHorizontal: 12, minWidth: 88, minHeight: 48, borderRadius: 10, backgroundColor: cores.azul, alignItems: 'center', justifyContent: 'center' },
+  domainAddText: { color: '#1A1124', fontSize: 11, fontWeight: '800' },
+  domainRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9, borderTopColor: cores.borda, borderTopWidth: StyleSheet.hairlineWidth },
+  removeButton: { minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
+  globalRuleRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44, paddingVertical: 8, borderTopColor: cores.borda, borderTopWidth: StyleSheet.hairlineWidth },
 });

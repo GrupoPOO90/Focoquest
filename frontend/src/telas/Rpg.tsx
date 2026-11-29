@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { api } from '../api';
 import { Segmentos, TituloDeSecao } from '../componentes/Controles';
+import { IconeFontAwesome, type NomeDoIcone } from '../componentes/IconeFontAwesome';
 import { IconeDoItem, Sprite } from '../componentes/Sprite';
 import { duracao, useDados, type PropsDeTela } from '../contexto';
 import type { Conquista, Item, ItemDoInventario, Missao, Personagem } from '../tipos';
@@ -70,7 +71,7 @@ function CartaoGrandeDoPersonagem({ personagem, equipados }: { personagem: Perso
           maximo={100}
           cor={personagem.hp <= 30 ? 'var(--bloqueio)' : 'var(--sucesso)'}
         />
-        <span className="moedas grande">🪙 {personagem.moedas} moedas</span>
+        <span className="moedas grande"><IconeFontAwesome nome="money" /> {personagem.moedas} moedas</span>
         {personagem.exausto && (
           <span className="texto-suave">Exausto: ganha metade do XP até recuperar 30 HP.</span>
         )}
@@ -110,7 +111,7 @@ function CartaoDeMissao({ missao, agora }: { missao: Missao; agora: number }) {
     <div className={`cartao missao ${missao.estado.toLowerCase()}`}>
       <div className="missao-topo">
         <strong>{missao.titulo}</strong>
-        {missao.estado === 'CONCLUIDA' && <span className="selo-texto sucesso">✓ Concluída</span>}
+        {missao.estado === 'CONCLUIDA' && <span className="selo-texto sucesso"><IconeFontAwesome nome="check" /> Concluída</span>}
         {missao.estado === 'EXPIRADA' && <span className="selo-texto bloqueio">Falhou</span>}
       </div>
       {!sim_nao && (
@@ -125,7 +126,7 @@ function CartaoDeMissao({ missao, agora }: { missao: Missao; agora: number }) {
       )}
       <div className="missao-rodape">
         <span className="recompensa">
-          +{missao.recompensaXp} XP · 🪙 {missao.recompensaMoedas}
+          +{missao.recompensaXp} XP · <IconeFontAwesome nome="money" /> {missao.recompensaMoedas}
         </span>
         {missao.estado === 'ATIVA' && (
           <span className="texto-suave">termina em {tempoRestante(missao.fim, agora)}</span>
@@ -136,13 +137,13 @@ function CartaoDeMissao({ missao, agora }: { missao: Missao; agora: number }) {
 }
 
 // ---------- Conquistas ----------
-const ICONES: Record<string, string> = {
-  PRIMEIRO_FOCO: '🎯',
-  STREAK_7: '🔥',
-  DEZ_HORAS_DE_FOCO: '⏳',
-  SEMANA_SEM_PAUSA_IGNORADA: '🧘',
-  PRIMEIRA_MISSAO: '📜',
-  GUERREIRO: '⚔️',
+const ICONES: Record<string, NomeDoIcone> = {
+  PRIMEIRO_FOCO: 'bullseye',
+  STREAK_7: 'fire',
+  DEZ_HORAS_DE_FOCO: 'hourglass',
+  SEMANA_SEM_PAUSA_IGNORADA: 'leaf',
+  PRIMEIRA_MISSAO: 'fileText',
+  GUERREIRO: 'shield',
 };
 
 function Conquistas({ versao, mostrarErro }: PropsDeTela) {
@@ -162,7 +163,7 @@ function Conquistas({ versao, mostrarErro }: PropsDeTela) {
             className={`conquista ${conquista.obtida ? 'obtida' : ''} ${escolhida?.codigo === conquista.codigo ? 'escolhida' : ''}`}
             onClick={() => setEscolhida(escolhida?.codigo === conquista.codigo ? null : conquista)}
           >
-            <span className="conquista-icone">{ICONES[conquista.codigo] ?? '🏅'}</span>
+            <span className="conquista-icone"><IconeFontAwesome nome={ICONES[conquista.codigo] ?? 'trophy'} /></span>
             <span className="conquista-nome">{conquista.nome}</span>
           </button>
         ))}
@@ -170,7 +171,7 @@ function Conquistas({ versao, mostrarErro }: PropsDeTela) {
       {escolhida && (
         <div className="cartao detalhe-conquista">
           <strong>
-            {ICONES[escolhida.codigo] ?? '🏅'} {escolhida.nome}
+            <IconeFontAwesome nome={ICONES[escolhida.codigo] ?? 'trophy'} /> {escolhida.nome}
           </strong>
           <p>{escolhida.descricao}</p>
           <span className="texto-suave">
@@ -252,7 +253,7 @@ function Loja({
         </div>
       ))}
 
-      <TituloDeSecao acao={<span className="moedas">🪙 {personagem.moedas}</span>}>Loja</TituloDeSecao>
+      <TituloDeSecao acao={<span className="moedas"><IconeFontAwesome nome="money" /> {personagem.moedas}</span>}>Loja</TituloDeSecao>
       {itens === null && <p className="texto-suave">Carregando…</p>}
       <div className="grade-loja">
         {itens?.map((item) => (
@@ -294,7 +295,7 @@ function CartaoDaLoja({
       </div>
       <strong>{item.nome}</strong>
       <span className="texto-suave">{item.espaco ? ESPACOS[item.espaco] : item.descricao}</span>
-      <span className="preco">🪙 {item.preco}</span>
+      <span className="preco"><IconeFontAwesome nome="money" /> {item.preco}</span>
       <button className="botao-secundario destaque" disabled={ocupado || motivo !== ''} onClick={aoComprar}>
         Comprar
       </button>

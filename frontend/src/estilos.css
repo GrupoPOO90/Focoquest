@@ -1,4 +1,12 @@
 /* As cores vêm de tema.ts (variáveis --fundo, --tela, --cartao, --destaque, --texto...). */
+@font-face {
+  font-family: 'FontAwesome';
+  src: url('/fonts/FontAwesome.ttf') format('truetype');
+  font-style: normal;
+  font-weight: normal;
+  font-display: block;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -34,6 +42,16 @@ h1 {
 .texto-suave {
   color: var(--textoSuave);
   font-size: 13px;
+}
+
+.icone-fontawesome {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'FontAwesome';
+  font-style: normal;
+  font-weight: normal;
+  line-height: 1;
 }
 
 /* ---------- Página e barra de demo ---------- */
@@ -258,7 +276,7 @@ h1 {
   display: grid;
   place-items: center;
   border-radius: 16px;
-  background: radial-gradient(circle at 50% 70%, rgba(187, 134, 252, 0.25), var(--tela) 70%);
+  background: var(--cartao);
 }
 
 .personagem-info {
@@ -999,11 +1017,6 @@ select {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  border: 1px solid transparent;
-}
-
-.sugestao {
-  border-color: var(--aviso);
 }
 
 .sugestao p {
@@ -1039,7 +1052,7 @@ select {
   width: 120px;
   height: 170px;
   border-radius: 16px;
-  background: radial-gradient(circle at 50% 75%, rgba(187, 134, 252, 0.3), var(--tela) 70%);
+  background: var(--cartao);
 }
 
 .heroi-info {
@@ -1118,8 +1131,8 @@ select {
 .conquista.obtida {
   opacity: 1;
   filter: none;
-  border-color: var(--aviso);
-  box-shadow: 0 0 16px rgba(255, 183, 77, 0.25);
+  border-color: transparent;
+  box-shadow: none;
 }
 
 .conquista.escolhida {

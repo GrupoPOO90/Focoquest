@@ -4,10 +4,11 @@ const { withAndroidManifest, withDangerousMod, createRunOncePlugin } = require('
 
 const ACCESSIBILITY_XML = `<?xml version="1.0" encoding="utf-8"?>
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
-    android:accessibilityEventTypes="typeWindowStateChanged"
+    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged"
     android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagReportViewIds"
     android:notificationTimeout="100"
-    android:canRetrieveWindowContent="false"
+    android:canRetrieveWindowContent="true"
     android:description="@string/focoquest_accessibility_description" />
 `;
 
@@ -66,12 +67,14 @@ function withFocoquestBlocker(config) {
     const valuesDir = path.join(mod.modRequest.platformProjectRoot, 'app/src/main/res/values');
     fs.mkdirSync(valuesDir, { recursive: true });
     const stringsPath = path.join(valuesDir, 'strings.xml');
-    const description = 'Detecta somente o pacote do app em primeiro plano para aplicar os bloqueios configurados no FocoQuest.';
+    const description = 'Detecta o app em primeiro plano e, em navegadores compatíveis, consulta o endereço visível para aplicar bloqueios de sites e palavras-chave. Não lê o conteúdo das páginas.';
     let stringsXml = fs.existsSync(stringsPath) ? fs.readFileSync(stringsPath, 'utf8') : '<resources>\n</resources>\n';
-    if (!stringsXml.includes('name="focoquest_accessibility_description"')) {
+    if (stringsXml.includes('name="focoquest_accessibility_description"')) {
+      stringsXml = stringsXml.replace(/<string name="focoquest_accessibility_description">[^<]*<\/string>/, `<string name="focoquest_accessibility_description">${description}</string>`);
+    } else {
       stringsXml = stringsXml.replace('</resources>', `  <string name="focoquest_accessibility_description">${description}</string>\n</resources>`);
-      fs.writeFileSync(stringsPath, stringsXml);
     }
+    fs.writeFileSync(stringsPath, stringsXml);
     return mod;
   }]);
 

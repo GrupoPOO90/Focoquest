@@ -1,5 +1,6 @@
 // Tela Principal: streak, card do personagem, grade de apps e botão de iniciar foco.
 import { Sprite } from '../componentes/Sprite';
+import { IconeFontAwesome } from '../componentes/IconeFontAwesome';
 import type { Personagem, SituacaoDoApp, Streak } from '../tipos';
 
 interface Props {
@@ -22,7 +23,7 @@ export function Principal({ apps, personagem, streak, equipados, aoAbrirApp, aoI
   return (
     <div className="tela tela-principal">
       <div className="cartao cartao-streak">
-        <span className="streak-fogo">🔥</span>
+        <span className="streak-fogo"><IconeFontAwesome nome="fire" /></span>
         <div>
           <strong className="streak-numero">
             {streak ? streak.atual : '–'} {streak?.atual === 1 ? 'dia' : 'dias'}
@@ -38,8 +39,8 @@ export function Principal({ apps, personagem, streak, equipados, aoAbrirApp, aoI
           <button key={app.id} className="app" onClick={() => aoAbrirApp(app)}>
             <span className={`app-icone categoria-${app.categoria.toLowerCase()}`}>
               {app.icone}
-              {app.bloqueado && <span className="selo selo-bloqueio">🔒</span>}
-              {!app.bloqueado && app.aviso && <span className="selo selo-aviso">!</span>}
+              {app.bloqueado && <span className="selo selo-bloqueio"><IconeFontAwesome nome="lock" tamanho={11} /></span>}
+              {!app.bloqueado && app.aviso && <span className="selo selo-aviso"><IconeFontAwesome nome="warning" tamanho={11} /></span>}
               {app.aberto && <span className="ponto-aberto" />}
             </span>
             <span className="app-nome">{app.nome}</span>
@@ -79,7 +80,7 @@ function CartaoDoPersonagem({ personagem, equipados }: { personagem: Personagem 
             {personagem.estagio}
           </span>
           {personagem.exausto && <span className="selo-texto bloqueio">Exausto</span>}
-          <span className="moedas">🪙 {personagem.moedas}</span>
+          <span className="moedas"><IconeFontAwesome nome="money" /> {personagem.moedas}</span>
         </div>
         <BarraDeStatus rotulo="XP" valor={xp.atual} maximo={xp.custo} cor="var(--destaque)" />
         <BarraDeStatus rotulo="HP" valor={personagem.hp} maximo={100} cor={corDoHp} />

@@ -1,0 +1,4 @@
+Font Awesome 4.7.0
+Font by Dave Gandy, included from awesome-terminal-fonts.
+Font license: SIL Open Font License 1.1 (see OFL-1.1.txt).
+Project and license details: https://fontawesome.com/v4/license/

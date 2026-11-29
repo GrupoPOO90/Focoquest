@@ -5,6 +5,7 @@ export type CategoriaAndroid = 'DISTRACAO' | 'PRODUTIVIDADE' | 'ESSENCIAL';
 export interface AppInstalado {
   nome: string;
   pacoteAndroid: string;
+  iconeUri: string;
 }
 
 export interface StatusNativo {
@@ -19,9 +20,12 @@ export interface UsoAndroid {
 
 interface FocoQuestBlockerNative {
   getLaunchableApps(): AppInstalado[];
+  getBlockedSites(): string[];
+  getBlockedKeywords?(): string[];
   getStatus(): StatusNativo;
   getTodayUsageStats(): UsoAndroid[];
-  configure(apiBaseUrl: string, mappingsJson: string): void;
+  configure(apiBaseUrl: string, mappingsJson: string, blockedSitesJson: string): void;
+  configureBlockedKeywords?(blockedKeywordsJson: string): void;
   openUsageAccessSettings(): void;
   openAccessibilitySettings(): void;
 }
