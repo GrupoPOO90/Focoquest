@@ -39,7 +39,7 @@ export function EditorDeRegrasWeb({ tipo, valores, aoAlterar }: {
           <input
             autoComplete="off"
             inputMode={sites ? 'url' : 'text'}
-            placeholder={sites ? 'youtube.com' : 'shorts'}
+            placeholder={sites ? 'google.com' : 'shorts'}
             value={entrada}
             onChange={(evento) => {
               setEntrada(evento.target.value);

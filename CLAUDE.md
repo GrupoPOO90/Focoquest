@@ -1,5 +1,9 @@
 # FocoQuest — instruções para a IA de programação
 
+## Seleção de alvos dos bloqueios
+
+Todos os tipos de bloqueio devem usar o mesmo seletor de aplicativos, sites e palavras-chave, nas versões web e mobile. Ao acrescentar um tipo, integre os três tipos de alvo ao fluxo, à persistência e à aplicação do bloqueio. Preserve as regras já configuradas.
+
 Projeto final de POO (TypeScript + SQL). Sistema web que simula um celular: bloqueio de apps por horário e por meta diária, pausa consciente, tempo de foco, streaks, estatísticas, alarmes de horário de pico e um RPG (XP, nível, HP, moedas, loja, missões, conquistas).
 
 Esta é a **implementação de referência** que o Lucas está fazendo sozinho para uma equipe de 5 estudantes do 2º ano consultar e explicar numa apresentação. **O backend é avaliado e precisa ser simples de ler e de explicar.** O frontend não é avaliado.

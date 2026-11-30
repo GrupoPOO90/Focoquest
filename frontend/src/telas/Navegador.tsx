@@ -29,6 +29,11 @@ export function Navegador({ aoVoltar }: { aoVoltar: () => void }) {
           return;
         }
       }
+      const contagem = await api.visitarEndereco(url.href);
+      if (contagem.bloqueado) {
+        setResultado({ texto: `Limite de aberturas atingido: ${contagem.valor}`, bloqueado: true });
+        return;
+      }
       if (url.hostname.replace(/\.$/, '') === 'doom.com') {
         setJogando(true);
         return;
@@ -70,7 +75,7 @@ export function Navegador({ aoVoltar }: { aoVoltar: () => void }) {
             type="text"
             inputMode="url"
             autoComplete="off"
-            placeholder="example.com"
+            placeholder="google.com"
             value={endereco}
             disabled={consultando}
             onChange={(evento) => {

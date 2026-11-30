@@ -83,6 +83,62 @@ describe('RN09 — avisos de 80%', () => {
 });
 
 describe('RN09 — rotas /limites', () => {
+  it('prioriza contagem sobre agenda e liberação temporária sem registrar outra tentativa', async () => {
+    const { app, relogio } = montarSistema(SEG_15_00);
+    await request(app).post('/api/limites-aberturas').send({ apps: ['instagram'], quantidade: 1 });
+    const primeira = await request(app).post('/api/apps/instagram/abrir');
+    expect(primeira.status).toBe(200);
+    await request(app).post(`/api/usos/${primeira.body.sessaoUsoId}/fechar`);
+    await request(app).post('/api/perfis-bloqueio').send({
+      nome: 'Estudo', apps: ['instagram'], diasDaSemana: [1], inicio: '14:00', fim: '16:00',
+    });
+    const bloqueado = await request(app).post('/api/apps/instagram/abrir');
+    expect(bloqueado.status).toBe(423);
+    expect(bloqueado.body).toMatchObject({ motivo: 'CONTAGEM' });
+    expect(bloqueado.body.tentativaId).toBeUndefined();
+
+    // Uma liberação de agenda existente não contorna o limite de novas aberturas.
+    await request(app).delete('/api/limites-aberturas/instagram');
+    const agenda = await request(app).post('/api/apps/instagram/abrir');
+    expect(agenda.body.motivo).toBe('AGENDA');
+    relogio.avancarSegundos(10);
+    expect((await request(app).post(`/api/tentativas/${agenda.body.tentativaId}/ignorar`)).status).toBe(200);
+    await request(app).post('/api/limites-aberturas').send({ apps: ['instagram'], quantidade: 1 });
+    expect((await request(app).post('/api/apps/instagram/abrir')).body.motivo).toBe('CONTAGEM');
+  });
+
+  it('limita novas aberturas de apps e reinicia a contagem no dia seguinte', async () => {
+    const { app, relogio } = montarSistema(SEG_15_00);
+    const criado = await request(app).post('/api/limites-aberturas').send({ apps: ['telefone', 'youtube'], quantidade: 1 });
+    expect(criado.status).toBe(201);
+    const primeira = await request(app).post('/api/apps/telefone/abrir');
+    expect(primeira.status).toBe(200);
+    expect((await request(app).post('/api/apps/telefone/abrir')).status).toBe(200);
+    await request(app).post(`/api/usos/${primeira.body.sessaoUsoId}/fechar`);
+    const bloqueado = await request(app).post('/api/apps/telefone/abrir');
+    expect(bloqueado.status).toBe(423);
+    expect(bloqueado.body.motivo).toBe('CONTAGEM');
+    const lista = await request(app).get('/api/limites-aberturas');
+    expect(lista.body.find((item: { appId: string }) => item.appId === 'telefone')).toMatchObject({ abertas: 1, quantidade: 1 });
+    relogio.avancarMinutos(24 * 60);
+    expect((await request(app).post('/api/apps/telefone/abrir')).status).toBe(200);
+  });
+
+  it('conta acessos a sites e palavras-chave com limite e reinicia no dia seguinte', async () => {
+    const { app, relogio } = montarSistema(SEG_15_00);
+    const resposta = await request(app).post('/api/limites-aberturas').send({
+      apps: [], quantidade: 1, regrasWeb: { sites: ['example.org'], palavras: ['vídeo curto'] },
+    });
+    expect(resposta.status).toBe(201);
+    const visitar = (endereco: string) => request(app).post('/api/limites-aberturas-web/visitar').send({ endereco });
+    expect((await visitar('https://sub.example.org')).body.bloqueado).toBe(false);
+    expect((await visitar('https://sub.example.org')).body).toMatchObject({ bloqueado: true, valor: 'example.org' });
+    expect((await visitar('https://other.org/?q=v%C3%ADdeo+curto')).body.bloqueado).toBe(false);
+    expect((await visitar('https://other.org/?q=v%C3%ADdeo+curto')).body).toMatchObject({ bloqueado: true, valor: 'vídeo curto' });
+    expect((await visitar('https://example.org.outro.net')).body.bloqueado).toBe(false);
+    relogio.avancarMinutos(24 * 60);
+    expect((await visitar('https://example.org')).body.bloqueado).toBe(false);
+  });
   it('cria limites para vários apps numa única operação e não sobrescreve limites existentes', async () => {
     const { app } = montarSistema(SEG_15_00);
     const criado = await request(app).post('/api/limites').send({ apps: ['telefone', 'youtube'], minutos: 15 });
@@ -115,11 +171,13 @@ describe('RN09 — rotas /limites', () => {
 
     const limite = await request(app).put('/api/limites/telefone').send({ minutos: 10 });
     expect(limite.status).toBe(200);
+    expect((await request(app).get('/api/limites/telefone')).body.status).toBe('OK');
     const aberto = await request(app).post('/api/apps/telefone/abrir');
     expect(aberto.status).toBe(200);
     expect(aberto.body.minutosRestantes).toBe(10);
 
     relogio.avancarMinutos(10);
+    expect((await request(app).get('/api/limites/telefone')).body.status).toBe('ESTOURADO');
     const apps = await request(app).get('/api/apps');
     expect(apps.body).toContainEqual(expect.objectContaining({
       id: 'telefone', bloqueado: true, motivo: 'META',

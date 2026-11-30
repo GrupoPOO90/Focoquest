@@ -9,7 +9,7 @@ const hostDaApi = hostDoExpo && !['localhost', '127.0.0.1', '[::1]'].includes(ho
 export const API_BASE_URL = (process.env.EXPO_PUBLIC_API_URL || `http://${hostDaApi}:3333/api`).replace(/\/$/, '');
 
 export type Categoria = 'DISTRACAO' | 'PRODUTIVIDADE' | 'ESSENCIAL';
-export type Motivo = 'FOCO' | 'AGENDA' | 'META';
+export type Motivo = 'FOCO' | 'AGENDA' | 'META' | 'CONTAGEM';
 
 export interface App {
   id: string;
@@ -30,6 +30,7 @@ export interface Perfil {
   id: number;
   nome: string;
   apps: string[];
+  regrasWeb: { sites: string[]; palavras: string[] };
   diasDaSemana: number[];
   inicio: string;
   fim: string;
@@ -45,6 +46,18 @@ export interface Meta {
   minutosUsados: number;
   minutosRestantes: number;
   status: 'OK' | 'AVISO' | 'ESTOURADO';
+}
+
+export interface LimiteDeAberturas {
+  appId: string;
+  quantidade: number;
+  abertas: number;
+}
+export interface LimiteDeAberturasWeb {
+  tipo: 'sites' | 'palavras';
+  valor: string;
+  quantidade: number;
+  abertas: number;
 }
 
 export interface Alarme {
@@ -77,6 +90,11 @@ export interface Personagem {
   hp: number;
   moedas: number;
   exausto: boolean;
+}
+
+export interface Streak {
+  atual: number;
+  hoje: 'EM_ANDAMENTO' | 'EM_RISCO' | 'NAO_CUMPRIDO' | 'SEM_METAS';
 }
 
 export interface Missao {
@@ -172,11 +190,19 @@ export const api = {
   criarPerfil: (perfil: Omit<Perfil, 'id' | 'ativo' | 'bloqueandoAgora' | 'pausadoAte' | 'pausasRestantesHoje'>) =>
     chamar<Perfil>('POST', '/perfis-bloqueio', perfil),
   editarPerfil: (perfil: Perfil) => chamar<Perfil>('PUT', `/perfis-bloqueio/${perfil.id}`, perfil),
+  removerPerfil: (id: number) => chamar<void>('DELETE', `/perfis-bloqueio/${id}`),
   ativarPerfil: (id: number, ativo: boolean) => chamar<Perfil>('PATCH', `/perfis-bloqueio/${id}/ativo`, { ativo }),
   pausarPerfil: (id: number, minutos: number) => chamar<{ ate: string }>('POST', `/perfis-bloqueio/${id}/pausar`, { minutos }),
   metas: () => chamar<Meta[]>('GET', '/limites'),
+  criarLimites: (apps: string[], minutos: number) => chamar<Meta[]>('POST', '/limites', { apps, minutos }),
   definirMeta: (appId: string, minutos: number) => chamar<Meta>('PUT', `/limites/${codificar(appId)}`, { minutos }),
   removerMeta: (appId: string) => chamar<void>('DELETE', `/limites/${codificar(appId)}`),
+  limitesDeAberturas: () => chamar<LimiteDeAberturas[]>('GET', '/limites-aberturas'),
+  criarLimitesDeAberturas: (apps: string[], quantidade: number, regrasWeb: { sites: string[]; palavras: string[] }) => chamar<LimiteDeAberturas[]>('POST', '/limites-aberturas', { apps, quantidade, regrasWeb }),
+  limitesDeAberturasWeb: () => chamar<LimiteDeAberturasWeb[]>('GET', '/limites-aberturas-web'),
+  removerLimiteDeAberturasWeb: (tipo: string, valor: string) => chamar<void>('DELETE', `/limites-aberturas-web/${tipo}/${codificar(valor)}`),
+  definirLimiteDeAberturas: (appId: string, quantidade: number) => chamar<LimiteDeAberturas>('PUT', `/limites-aberturas/${codificar(appId)}`, { quantidade }),
+  removerLimiteDeAberturas: (appId: string) => chamar<void>('DELETE', `/limites-aberturas/${codificar(appId)}`),
   alarmes: () => chamar<Alarme[]>('GET', '/alarmes'),
   removerAlarme: (id: number) => chamar<void>('DELETE', `/alarmes/${id}`),
   focoAtual: () => chamar<Foco | undefined>('GET', '/foco/atual'),
@@ -185,13 +211,15 @@ export const api = {
   interromperFoco: (id: number) => chamar<Foco>('POST', `/foco/${id}/interromper`),
   encerrarPausa: (id: number) => chamar<Foco>('POST', `/foco/${id}/encerrar-pausa`),
   personagem: () => chamar<Personagem>('GET', '/personagem'),
+  streak: () => chamar<Streak>('GET', '/streak'),
   missoes: () => chamar<{ diarias: Missao[]; semanais: Missao[] }>('GET', '/missoes'),
   conquistas: () => chamar<Conquista[]>('GET', '/conquistas'),
   itens: () => chamar<Item[]>('GET', '/loja/itens'),
   inventario: () => chamar<Inventario>('GET', '/inventario'),
   comprar: (itemId: string) => chamar<Inventario>('POST', '/loja/comprar', { itemId }),
   equipar: (itemId: string) => chamar<Inventario>('POST', `/inventario/${codificar(itemId)}/equipar`),
+  desequipar: (itemId: string) => chamar<Inventario>('POST', `/inventario/${codificar(itemId)}/desequipar`),
   usarItem: (itemId: string) => chamar<Inventario>('POST', `/inventario/${codificar(itemId)}/usar`),
-  semana: () => chamar<Semana>('GET', '/estatisticas/semana'),
-  usoApps: () => chamar<UsoApp[]>('GET', '/estatisticas/apps?periodo=hoje'),
+  semana: (atras = 0) => chamar<Semana>('GET', `/estatisticas/semana?semanasAtras=${atras}`),
+  usoApps: (periodo: 'hoje' | 'semana' = 'hoje') => chamar<UsoApp[]>('GET', `/estatisticas/apps?periodo=${periodo}`),
 };

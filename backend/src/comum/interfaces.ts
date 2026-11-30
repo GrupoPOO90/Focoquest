@@ -4,7 +4,7 @@ export interface Relogio {
   agora(): Date;
 }
 
-export type MotivoDeBloqueio = 'FOCO' | 'AGENDA' | 'META';
+export type MotivoDeBloqueio = 'FOCO' | 'AGENDA' | 'META' | 'CONTAGEM';
 
 export interface DecisaoDeBloqueio {
   bloqueado: boolean;

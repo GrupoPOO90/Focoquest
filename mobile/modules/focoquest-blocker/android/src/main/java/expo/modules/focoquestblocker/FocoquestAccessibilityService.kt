@@ -60,27 +60,69 @@ class FocoquestAccessibilityService : AccessibilityService() {
   @Volatile private var pacoteComSiteBloqueado: String? = null
   @Volatile private var siteBloqueadoAtual: String? = null
   private var ultimaConsultaDeEndereco = 0L
+  @Volatile private var ultimoEnderecoContado: String? = null
+  @Volatile private var enderecoComLimite: String? = null
+  @Volatile private var sitesAgendados: Set<String> = emptySet()
+  @Volatile private var palavrasAgendadas: Set<String> = emptySet()
+  private val atualizarRegras = object : Runnable {
+    override fun run() {
+      worker.execute {
+        val resposta = request("GET", "/regras-web-ativas")
+        if (resposta?.status == 200) {
+          val sites = resposta.body.optJSONArray("sites") ?: JSONArray()
+          val palavras = resposta.body.optJSONArray("palavras") ?: JSONArray()
+          sitesAgendados = (0 until sites.length()).mapNotNull { normalizarHost(sites.optString(it)) }.toSet()
+          palavrasAgendadas = (0 until palavras.length()).mapNotNull {
+            palavras.optString(it).trim().takeIf { palavra -> palavra.length >= 2 }
+          }.toSet()
+          runOnMain {
+            val pacote = ultimoPacote
+            if (pacote in NAVEGADORES) verificarSiteVisivel(pacote!!)
+          }
+        }
+        val pacote = ultimoPacote
+        val appId = pacote?.let { mapeamentoDePacotes()[it] }
+        if (appId != null && sessaoUsoId != null) {
+          val limite = request("GET", "/limites/${segmento(appId)}")
+          if (limite?.status == 200 && limite.body.optString("status") == "ESTOURADO") {
+            fecharSessaoAtual()
+            runOnMain {
+              if (ultimoPacote == pacote && tipoOverlay != "SITE") mostrarOverlayLimite(appId)
+            }
+          }
+        }
+      }
+      mainHandler.postDelayed(this, 5000)
+    }
+  }
 
   override fun onServiceConnected() {
     super.onServiceConnected()
+    mainHandler.post(atualizarRegras)
   }
 
   override fun onAccessibilityEvent(event: AccessibilityEvent?) {
     event ?: return
     val pacote = event.packageName?.toString() ?: return
 
-    if (pacote in NAVEGADORES && (listaDeSitesBloqueados().isNotEmpty() || listaDePalavrasBloqueadas().isNotEmpty())) {
+    if (pacoteComSiteBloqueado != null && pacote != pacoteComSiteBloqueado &&
+      event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+      pacoteComSiteBloqueado = null
+      siteBloqueadoAtual = null
+      if (tipoOverlay == "SITE") esconderOverlay()
+    }
+    if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && pacote !in NAVEGADORES && pacote != packageName) {
+      ultimoEnderecoContado = null
+      enderecoComLimite = null
+    }
+    if (pacote in NAVEGADORES) {
       val agora = System.currentTimeMillis()
       val consultar = event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
-        (event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED && agora - ultimaConsultaDeEndereco >= 350L)
+        ((event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED || event.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED) && agora - ultimaConsultaDeEndereco >= 350L)
       if (consultar) {
         ultimaConsultaDeEndereco = agora
         verificarSiteVisivel(pacote)
       }
-    } else if (pacoteComSiteBloqueado != null && pacote != pacoteComSiteBloqueado) {
-      pacoteComSiteBloqueado = null
-      siteBloqueadoAtual = null
-      if (tipoOverlay == "SITE") esconderOverlay()
     }
 
     if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
@@ -101,7 +143,7 @@ class FocoquestAccessibilityService : AccessibilityService() {
     val appId = mapeamentoDePacotes()[pacote]
     if (appId == null) {
       tentativaAtual = null
-      runOnMain { esconderOverlay() }
+      runOnMain { if (tipoOverlay != "SITE") esconderOverlay() }
       return
     }
 
@@ -109,46 +151,77 @@ class FocoquestAccessibilityService : AccessibilityService() {
     if (ultimoPacote != pacote) return
     if (resposta == null) {
       tentativaAtual = null
-      runOnMain { esconderOverlay() }
+      runOnMain { if (tipoOverlay != "SITE") esconderOverlay() }
       return // Sem rede, deixa a pessoa continuar usando o app.
     }
     if (resposta.status == 423) {
+      if (resposta.body.optString("motivo") == "CONTAGEM") {
+        tentativaAtual = null
+        runOnMain { if (ultimoPacote == pacote && tipoOverlay != "SITE") mostrarOverlayLimite(appId, true) }
+        return
+      }
       val tentativaId = resposta.body.optLong("tentativaId", -1L)
       if (tentativaId <= 0L) {
-        runOnMain { esconderOverlay() }
+        runOnMain { if (tipoOverlay != "SITE") esconderOverlay() }
         return
       }
       val motivo = resposta.body.optString("motivo", "AGENDA")
+      if (motivo == "META") {
+        tentativaAtual = null
+        runOnMain { if (ultimoPacote == pacote && tipoOverlay != "SITE") mostrarOverlayLimite(appId) }
+        return
+      }
       tentativaAtual = Tentativa(appId, tentativaId, motivo)
       val label = try {
         packageManager.getApplicationLabel(packageManager.getApplicationInfo(pacote, 0)).toString()
       } catch (_: Exception) {
         pacote
       }
-      runOnMain { if (ultimoPacote == pacote) mostrarOverlay(label, motivo) }
+      runOnMain { if (ultimoPacote == pacote && tipoOverlay != "SITE") mostrarOverlay(label, motivo) }
       return
     }
     if (resposta.status in 200..299) {
       sessaoUsoId = resposta.body.optLong("sessaoUsoId").takeIf { it > 0L }
       tentativaAtual = null
-      runOnMain { esconderOverlay() }
+      runOnMain { if (tipoOverlay != "SITE") esconderOverlay() }
     }
   }
 
   private fun verificarSiteVisivel(pacote: String) {
     val endereco = encontrarEnderecoVisivel(rootInActiveWindow) ?: return
     val host = normalizarHost(endereco) ?: return
-    val site = listaDeSitesBloqueados().firstOrNull { regra -> host == regra || host.endsWith(".$regra") }
-    val palavra = if (site == null) listaDePalavrasBloqueadas().firstOrNull { endereco.contains(it, ignoreCase = true) } else null
+    if (enderecoComLimite != endereco) enderecoComLimite = null
+    val site = (listaDeSitesBloqueados() + sitesAgendados).firstOrNull { regra -> host == regra || host.endsWith(".$regra") }
+    val enderecoDecodificado = try { java.net.URLDecoder.decode(endereco, "UTF-8") } catch (_: Exception) { endereco }
+    val palavra = if (site == null) (listaDePalavrasBloqueadas() + palavrasAgendadas).firstOrNull {
+      endereco.contains(it, ignoreCase = true) || enderecoDecodificado.contains(it, ignoreCase = true)
+    } else null
     val bloqueio = site ?: palavra?.let { "Palavra-chave: $it" }
     if (bloqueio != null) {
       pacoteComSiteBloqueado = pacote
-      siteBloqueadoAtual = bloqueio
       mostrarOverlaySite(bloqueio)
-    } else if (tipoOverlay == "SITE") {
+    } else if (tipoOverlay == "SITE" && enderecoComLimite == null) {
       pacoteComSiteBloqueado = null
       siteBloqueadoAtual = null
       esconderOverlay()
+    }
+    if (bloqueio == null && ultimoEnderecoContado != endereco) {
+      ultimoEnderecoContado = endereco
+      worker.execute {
+        val resposta = request("POST", "/limites-aberturas-web/visitar", JSONObject().put("endereco", endereco))
+        if (resposta == null || resposta.status !in 200..299) {
+          if (ultimoEnderecoContado == endereco) ultimoEnderecoContado = null
+        } else if (resposta.body.optBoolean("bloqueado")) {
+          val valor = resposta.body.optString("valor", host)
+          runOnMain {
+            if (ultimoEnderecoContado == endereco && ultimoPacote == pacote) {
+              enderecoComLimite = endereco
+              pacoteComSiteBloqueado = pacote
+              mostrarOverlaySite("Limite de acessos: $valor")
+            }
+          }
+        }
+      }
     }
   }
 
@@ -339,6 +412,7 @@ class FocoquestAccessibilityService : AccessibilityService() {
 
   private fun mostrarOverlaySite(alvo: String) {
     if (tipoOverlay == "SITE" && siteBloqueadoAtual == alvo && overlay != null) return
+    siteBloqueadoAtual = alvo
     esconderOverlay()
     val root = LinearLayout(this).apply {
       orientation = LinearLayout.VERTICAL
@@ -380,6 +454,17 @@ class FocoquestAccessibilityService : AccessibilityService() {
       overlay = null
       tipoOverlay = null
     }
+  }
+
+  private fun mostrarOverlayLimite(appId: String, contagem: Boolean = false) {
+    val nome = try {
+      val pacote = mapeamentoDePacotes().entries.firstOrNull { it.value == appId }?.key
+      if (pacote == null) appId else packageManager.getApplicationLabel(packageManager.getApplicationInfo(pacote, 0)).toString()
+    } catch (_: Exception) { appId }
+    mostrarOverlay(nome, if (contagem) "CONTAGEM" else "META")
+    countdown?.cancel()
+    liberarButton?.visibility = View.GONE
+    avisoView?.text = "O aplicativo ficará bloqueado até o próximo dia ou até você alterar o limite."
   }
 
   private fun iniciarContagem() {
@@ -460,6 +545,7 @@ class FocoquestAccessibilityService : AccessibilityService() {
   private fun textoDoMotivo(motivo: String): String = when (motivo) {
     "FOCO" -> "Um bloco de foco está em andamento."
     "META" -> "O limite diário deste app foi atingido."
+    "CONTAGEM" -> "O limite diário de aberturas deste app foi atingido."
     else -> "Este app está bloqueado pelo seu perfil de horário."
   }
 
@@ -472,6 +558,7 @@ class FocoquestAccessibilityService : AccessibilityService() {
   }
 
   override fun onDestroy() {
+    mainHandler.removeCallbacks(atualizarRegras)
     runOnMain { esconderOverlay() }
     worker.shutdownNow()
     super.onDestroy()

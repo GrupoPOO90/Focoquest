@@ -30,6 +30,7 @@ const glifos = {
   thLarge: 0xf009,
   chevronRight: 0xf054,
   chevronDown: 0xf078,
+  refresh: 0xf021,
 } as const;
 
 export type NomeDoIcone = keyof typeof glifos;

@@ -14,6 +14,7 @@ const TITULOS = {
   revisao: 'Novo bloqueio',
   lista: 'Lista de bloqueios',
   limite: 'Limite de uso',
+  contagem: 'Contagem de inicializações',
 };
 
 type Horario = Pick<EntradaDePerfil, 'inicio' | 'fim' | 'diasDaSemana'>;
@@ -25,6 +26,7 @@ export function FluxoDeBloqueio({ bloqueio, aoSair, ...props }: PropsDeTela & {
   const perfil = bloqueio === 'novo' ? null : bloqueio;
   const [etapa, setEtapa] = useState<keyof typeof TITULOS>(perfil ? 'revisao' : 'tipo');
   const [alvo, setAlvo] = useState<TipoDeAlvo>('apps');
+  const [retornoDaLista, setRetornoDaLista] = useState<'revisao' | 'limite' | 'contagem'>('revisao');
   const [entrada, setEntrada] = useState<EntradaDePerfil>({
     nome: perfil?.nome ?? '',
     apps: perfil?.apps ?? [],
@@ -34,8 +36,8 @@ export function FluxoDeBloqueio({ bloqueio, aoSair, ...props }: PropsDeTela & {
     fim: perfil?.fim ?? '12:00',
   });
   const [ocupado, setOcupado] = useState(false);
-  const [tipoLimite, setTipoLimite] = useState(false);
   const [minutosLimite, setMinutosLimite] = useState('30');
+  const [quantidadeAberturas, setQuantidadeAberturas] = useState('5');
   const titulo = useRef<HTMLHeadingElement>(null);
 
   useLayoutEffect(() => {
@@ -44,9 +46,9 @@ export function FluxoDeBloqueio({ bloqueio, aoSair, ...props }: PropsDeTela & {
   }, [etapa]);
 
   function voltar() {
-    if (etapa === 'lista') setEtapa(tipoLimite ? 'limite' : 'revisao');
+    if (etapa === 'lista') setEtapa(retornoDaLista);
     else if (etapa === 'ajustar-tempo') setEtapa('revisao');
-    else if (etapa === 'tempo' || etapa === 'limite') setEtapa('tipo');
+    else if (etapa === 'tempo' || etapa === 'limite' || etapa === 'contagem') setEtapa('tipo');
     else if (etapa === 'revisao' && !perfil) setEtapa('tempo');
     else aoSair();
   }
@@ -110,17 +112,51 @@ export function FluxoDeBloqueio({ bloqueio, aoSair, ...props }: PropsDeTela & {
       {etapa === 'tipo' && (
         <>
           <p className="texto-suave">Escolha como deseja limitar o uso.</p>
-          <button className="cartao escolha-de-bloqueio" onClick={() => { setTipoLimite(false); setEtapa('tempo'); }}>
+          <button className="cartao escolha-de-bloqueio" onClick={() => setEtapa('tempo')}>
             <span className="icone-opcao-bloqueio"><IconeFontAwesome nome="clock" tamanho={22} /></span>
             <span><strong>Horário</strong><span className="texto-suave">Bloqueie em dias e horários definidos.</span></span>
             <IconeFontAwesome nome="chevronRight" tamanho={12} />
           </button>
-          <button className="cartao escolha-de-bloqueio" onClick={() => { setTipoLimite(true); setEtapa('limite'); }}>
+          <button className="cartao escolha-de-bloqueio" onClick={() => setEtapa('limite')}>
             <span className="icone-opcao-bloqueio"><IconeFontAwesome nome="hourglass" tamanho={22} /></span>
             <span><strong>Limite de uso</strong><span className="texto-suave">Defina quantos minutos por dia cada app pode ser usado.</span></span>
             <IconeFontAwesome nome="chevronRight" tamanho={12} />
           </button>
+          <button className="cartao escolha-de-bloqueio" onClick={() => { setEntrada({ ...entrada, apps: [], regrasWeb: { sites: [], palavras: [] } }); setEtapa('contagem'); }}>
+            <span className="icone-opcao-bloqueio"><IconeFontAwesome nome="refresh" tamanho={22} /></span>
+            <span><strong>Contagem de inicializações</strong><span className="texto-suave">Limite as aberturas diárias de um aplicativo.</span></span>
+            <IconeFontAwesome nome="chevronRight" tamanho={12} />
+          </button>
         </>
+      )}
+      {etapa === 'contagem' && (
+        <form className="formulario-fluxo" onSubmit={async (evento) => {
+          evento.preventDefault();
+          if (ocupado) return;
+          setOcupado(true);
+          try {
+            await api.criarLimitesDeAberturas(entrada.apps, Number(quantidadeAberturas), entrada.regrasWeb);
+            props.avisar('Limite de aberturas salvo.', 'sucesso');
+            props.recarregar();
+            aoSair();
+          } catch (erro) { props.mostrarErro(erro); }
+          finally { setOcupado(false); }
+        }}>
+          <h2>Lista de bloqueios</h2>
+          <div className="cartao alvos-do-bloqueio">
+            {TIPOS_DE_ALVO.map(({ valor, rotulo, icone }) => (
+              <button className="alvo-do-bloqueio" type="button" key={valor} onClick={() => { setAlvo(valor); setRetornoDaLista('contagem'); setEtapa('lista'); }}>
+                <IconeFontAwesome nome={icone} /><strong>{rotulo}</strong>
+                <span className="texto-suave">{valor === 'apps' ? entrada.apps.length : entrada.regrasWeb[valor].length}</span>
+                <IconeFontAwesome nome="chevronRight" tamanho={11} />
+              </button>
+            ))}
+          </div>
+          <label className="campo">Aberturas por dia
+            <input type="number" min={1} step={1} required value={quantidadeAberturas} onChange={(evento) => setQuantidadeAberturas(evento.target.value)} />
+          </label>
+          <div className="rodape-fluxo"><button className="botao-principal" disabled={ocupado || total === 0} type="submit">Criar bloqueio</button></div>
+        </form>
       )}
       {etapa === 'limite' && (
         <form className="formulario-fluxo" onSubmit={salvarLimite}>
@@ -131,7 +167,7 @@ export function FluxoDeBloqueio({ bloqueio, aoSair, ...props }: PropsDeTela & {
           <h2>Lista de bloqueios</h2>
           <div className="cartao alvos-do-bloqueio">
             {TIPOS_DE_ALVO.map(({ valor, rotulo, icone }) => (
-              <button className="alvo-do-bloqueio" type="button" key={valor} onClick={() => { setAlvo(valor); setEtapa('lista'); }}>
+              <button className="alvo-do-bloqueio" type="button" key={valor} onClick={() => { setAlvo(valor); setRetornoDaLista('limite'); setEtapa('lista'); }}>
                 <IconeFontAwesome nome={icone} />
                 <strong>{rotulo}</strong>
                 <span className="texto-suave">{valor === 'apps' ? entrada.apps.length : entrada.regrasWeb[valor].length}</span>
@@ -160,10 +196,10 @@ export function FluxoDeBloqueio({ bloqueio, aoSair, ...props }: PropsDeTela & {
       )}
       {etapa === 'lista' && (
         <ListaDeBloqueios
-          inicial={alvo} alvos={entrada} apps={props.apps} limite={tipoLimite}
+          inicial={alvo} alvos={entrada} apps={props.apps} limite={retornoDaLista !== 'revisao'}
           aoSalvar={(alvos) => {
             setEntrada((atual) => ({ ...atual, ...alvos }));
-            setEtapa(tipoLimite ? 'limite' : 'revisao');
+            setEtapa(retornoDaLista);
           }}
         />
       )}
@@ -187,7 +223,7 @@ export function FluxoDeBloqueio({ bloqueio, aoSair, ...props }: PropsDeTela & {
           <h2>Lista de bloqueios</h2>
           <div className="cartao alvos-do-bloqueio">
             {TIPOS_DE_ALVO.map(({ valor, rotulo, icone }) => (
-              <button className="alvo-do-bloqueio" type="button" key={valor} onClick={() => { setAlvo(valor); setEtapa('lista'); }}>
+              <button className="alvo-do-bloqueio" type="button" key={valor} onClick={() => { setAlvo(valor); setRetornoDaLista('revisao'); setEtapa('lista'); }}>
                 <IconeFontAwesome nome={icone} />
                 <strong>{rotulo}</strong>
                 <span className="texto-suave">{valor === 'apps' ? entrada.apps.length : entrada.regrasWeb[valor].length}</span>

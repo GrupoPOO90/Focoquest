@@ -56,6 +56,18 @@ async function chamar<T>(metodo: string, caminho: string, corpo?: unknown): Prom
 
 export const api = {
   apps: () => chamar<SituacaoDoApp[]>('GET', '/apps'),
+  limitesDeAberturas: () => chamar<{ appId: string; quantidade: number; abertas: number }[]>('GET', '/limites-aberturas'),
+  criarLimitesDeAberturas: (apps: string[], quantidade: number, regrasWeb: { sites: string[]; palavras: string[] }) =>
+    chamar<void>('POST', '/limites-aberturas', { apps, quantidade, regrasWeb }),
+  limitesDeAberturasWeb: () => chamar<{ tipo: 'sites' | 'palavras'; valor: string; quantidade: number; abertas: number }[]>('GET', '/limites-aberturas-web'),
+  removerLimiteDeAberturasWeb: (tipo: string, valor: string) =>
+    chamar<void>('DELETE', `/limites-aberturas-web/${tipo}/${encodeURIComponent(valor)}`),
+  visitarEndereco: (endereco: string) =>
+    chamar<{ bloqueado: boolean; valor?: string }>('POST', '/limites-aberturas-web/visitar', { endereco }),
+  definirLimiteDeAberturas: (appId: string, quantidade: number) =>
+    chamar<void>('PUT', `/limites-aberturas/${encodeURIComponent(appId)}`, { quantidade }),
+  removerLimiteDeAberturas: (appId: string) =>
+    chamar<void>('DELETE', `/limites-aberturas/${encodeURIComponent(appId)}`),
   abrirApp: (appId: string) => chamar<AppAberto>('POST', `/apps/${appId}/abrir`),
   fecharUso: (sessaoUsoId: number) => chamar<void>('POST', `/usos/${sessaoUsoId}/fechar`),
   ignorarPausa: (tentativaId: number) =>

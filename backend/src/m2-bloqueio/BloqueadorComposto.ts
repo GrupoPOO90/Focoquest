@@ -1,8 +1,8 @@
 // M2 — RN07: junta vários bloqueadores numa decisão só (padrão Composite).
 import { Bloqueador, DecisaoDeBloqueio, MotivoDeBloqueio } from '../comum/interfaces.js';
 
-// RN07: quando mais de um bloqueia, o motivo segue a prioridade foco > agenda > meta.
-const PRIORIDADE: Record<MotivoDeBloqueio, number> = { FOCO: 1, AGENDA: 2, META: 3 };
+// Contagem tem prioridade; entre as demais regras vale foco > agenda > meta.
+const PRIORIDADE: Record<MotivoDeBloqueio, number> = { CONTAGEM: 0, FOCO: 1, AGENDA: 2, META: 3 };
 
 // Por que o BloqueadorComposto também é um Bloqueador?
 // Quem pergunta (o M1) só conhece a interface Bloqueador e não sabe se do outro lado há uma regra
@@ -71,7 +71,7 @@ function menorRestante(decisoes: DecisaoDeBloqueio[]): number | undefined {
   return menor;
 }
 
-// RN07: entre as regras que bloqueiam, vale o motivo de maior prioridade (foco > agenda > meta).
+// Entre as regras que bloqueiam, vale o motivo de maior prioridade.
 function maisPrioritaria(decisoes: DecisaoDeBloqueio[]): DecisaoDeBloqueio | null {
   let escolhida: DecisaoDeBloqueio | null = null;
   for (const decisao of decisoes) {

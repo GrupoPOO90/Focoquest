@@ -2,6 +2,7 @@
 import { Request, Response, Router } from 'express';
 import { ErroDeDominio } from '../comum/erros.js';
 import type { Categoria } from './Aplicativo.js';
+import { lerRegrasWeb } from '../m2-bloqueio/RegrasWeb.js';
 import { MudancaDeAlarme, ServicoDeAlarmes } from './ServicoDeAlarmes.js';
 import { ServicoDeEstatisticas } from './ServicoDeEstatisticas.js';
 import { ServicoDeUsoDeApps } from './ServicoDeUsoDeApps.js';
@@ -27,6 +28,37 @@ export function criarRotasDeUso(servico: ServicoDeUsoDeApps): Router {
 
   rotas.get('/apps', (req: Request, res: Response) => {
     res.json(servico.listar(req.usuarioId));
+  });
+
+  rotas.get('/limites-aberturas', (req: Request, res: Response) => {
+    res.json(servico.limitesDeAberturas(req.usuarioId));
+  });
+  rotas.post('/limites-aberturas', (req: Request, res: Response) => {
+    const { apps, quantidade, regrasWeb } = req.body ?? {};
+    if (!Array.isArray(apps) || !apps.every((app) => typeof app === 'string' && app.length > 0) || typeof quantidade !== 'number') {
+      throw new ErroDeDominio('ENTRADA_INVALIDA', 'Informe os aplicativos e a quantidade de aberturas.');
+    }
+    res.status(201).json(servico.definirLimitesDeAberturas(req.usuarioId, apps, quantidade, regrasWeb === undefined ? undefined : lerRegrasWeb(regrasWeb)));
+  });
+  rotas.get('/limites-aberturas-web', (req: Request, res: Response) => {
+    res.json(servico.limitesWeb(req.usuarioId));
+  });
+  rotas.post('/limites-aberturas-web/visitar', (req: Request, res: Response) => {
+    if (typeof req.body?.endereco !== 'string') throw new ErroDeDominio('ENTRADA_INVALIDA', 'Informe o endereço.');
+    res.json(servico.visitarEndereco(req.usuarioId, req.body.endereco));
+  });
+  rotas.delete('/limites-aberturas-web/:tipo/:valor', (req: Request, res: Response) => {
+    servico.removerLimiteWeb(req.usuarioId, String(req.params.tipo), String(req.params.valor));
+    res.status(204).end();
+  });
+  rotas.put('/limites-aberturas/:appId', (req: Request, res: Response) => {
+    const quantidade: unknown = req.body?.quantidade;
+    if (typeof quantidade !== 'number') throw new ErroDeDominio('ENTRADA_INVALIDA', 'Informe a quantidade de aberturas.');
+    res.json(servico.definirLimiteDeAberturas(req.usuarioId, String(req.params.appId), quantidade));
+  });
+  rotas.delete('/limites-aberturas/:appId', (req: Request, res: Response) => {
+    servico.removerLimiteDeAberturas(req.usuarioId, String(req.params.appId));
+    res.status(204).end();
   });
 
   // 200 com a sessão aberta, ou 423 { motivo, tentativaId } se o app estiver bloqueado.

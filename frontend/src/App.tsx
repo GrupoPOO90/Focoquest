@@ -24,7 +24,7 @@ const INTERVALO_DE_CONSULTA_MS = 30 * 1000;
 type Sobreposta =
   | { tipo: 'navegador' }
   | { tipo: 'editar-bloqueio'; bloqueio: EdicaoDeBloqueio }
-  | { tipo: 'limite'; app: SituacaoDoApp }
+  | { tipo: 'limite'; app: SituacaoDoApp; contagem?: boolean }
   | { tipo: 'app'; app: SituacaoDoApp; sessaoUsoId: number; abertoEm: number; minutosRestantes?: number }
   | { tipo: 'pausa'; app: SituacaoDoApp; motivo: MotivoDeBloqueio; tentativaId: number }
   | null;
@@ -215,6 +215,10 @@ export function App() {
     } catch (erro) {
       // RN08: app bloqueado → 423 com o motivo e a tentativa; vai para a pausa consciente.
       if (erro instanceof ErroDaApi && erro.status === 423) {
+        if (erro.corpo.motivo === 'CONTAGEM') {
+          setSobreposta({ tipo: 'limite', app, contagem: true });
+          return;
+        }
         setSobreposta({
           tipo: 'pausa',
           app,
@@ -304,7 +308,7 @@ export function App() {
       return (
         <div className="tela tela-pausa">
           <span className="pausa-selo">{sobreposta.app.nome} está bloqueado</span>
-          <p className="pausa-motivo">O limite diário deste aplicativo foi atingido.</p>
+          <p className="pausa-motivo">{sobreposta.contagem ? 'O limite diário de aberturas deste aplicativo foi atingido.' : 'O limite diário deste aplicativo foi atingido.'}</p>
           <button className="botao-principal" onClick={() => { setSobreposta(null); recarregar(); }}>Voltar</button>
         </div>
       );

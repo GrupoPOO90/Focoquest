@@ -29,9 +29,11 @@ import { ServicoDeAlarmes } from './m1-uso/ServicoDeAlarmes.js';
 import { ServicoDeEstatisticas } from './m1-uso/ServicoDeEstatisticas.js';
 import { RepositorioDeApps } from './m1-uso/RepositorioDeApps.js';
 import { RepositorioDeSessoesDeUso } from './m1-uso/RepositorioDeSessoesDeUso.js';
+import { BloqueioPorQuantidade } from './m1-uso/BloqueioPorQuantidade.js';
 import { criarRotasDeAlarmes, criarRotasDeEstatisticas, criarRotasDeUso } from './m1-uso/rotas.js';
 import { ServicoDeUsoDeApps } from './m1-uso/ServicoDeUsoDeApps.js';
 import { BloqueadorComposto } from './m2-bloqueio/BloqueadorComposto.js';
+import { BloqueioParaNaoEssenciais } from './m2-bloqueio/BloqueioParaNaoEssenciais.js';
 import { BloqueioComLiberacao } from './m2-bloqueio/BloqueioComLiberacao.js';
 import { BloqueioPorAgenda } from './m2-bloqueio/BloqueioPorAgenda.js';
 import { PausaConsciente } from './m2-bloqueio/PoliticaDeDesbloqueio.js';
@@ -112,19 +114,14 @@ const consultaDeUso = new ConsultaDeUsoPorSessoes(repositorioDeSessoesDeUso, rel
 
 // ---------- M2 — Rafael: perfis de bloqueio e pausa consciente ----------
 const repositorioDePerfis = new RepositorioDePerfis(banco);
-// RN07: o composto precisa saber quais apps são essenciais; o main.ts lê isso do catálogo do M1.
+// Agenda e foco não restringem os apps essenciais do catálogo.
 const appsEssenciais = repositorioDeApps
   .listar()
   .filter((app) => app.ehEssencial())
   .map((app) => app.id);
-// O M3 acrescenta as regras de meta e de foco com bloqueadorComposto.adicionar(...).
-const bloqueadorComposto = new BloqueadorComposto(
-  [new BloqueioPorAgenda(repositorioDePerfis)],
-  appsEssenciais,
-);
 const servicoDePerfis = new ServicoDePerfis(repositorioDePerfis, relogio);
 rotas.push(criarRotasDePerfis(servicoDePerfis));
-// RN08: pausa consciente. Quem ignorou a pausa fica liberado por 5 min antes de qualquer regra.
+// RN08: pausa consciente. A liberação não contorna o limite de aberturas.
 const repositorioDeTentativas = new RepositorioDeTentativas(banco);
 const servicoDePausaConsciente = new ServicoDePausaConsciente(
   repositorioDeTentativas,
@@ -132,9 +129,18 @@ const servicoDePausaConsciente = new ServicoDePausaConsciente(
   barramento,
   new PausaConsciente(),
 );
-const bloqueador = new BloqueioComLiberacao(bloqueadorComposto, repositorioDeTentativas);
 const repositorioDeLimites = new RepositorioDeLimites(banco);
 const bloqueioPorLimite = new BloqueioPorLimite(repositorioDeLimites, consultaDeUso);
+const bloqueioPorQuantidade = new BloqueioPorQuantidade(repositorioDeSessoesDeUso);
+// A contagem não é contornada pela liberação; agenda e limite de tempo são.
+const bloqueadorComposto = new BloqueadorComposto([
+  bloqueioPorQuantidade,
+  new BloqueioComLiberacao(
+    new BloqueioParaNaoEssenciais(new BloqueioPorAgenda(repositorioDePerfis), appsEssenciais),
+    repositorioDeTentativas,
+  ),
+  new BloqueioComLiberacao(bloqueioPorLimite, repositorioDeTentativas),
+], []);
 rotas.push(criarRotasDeTentativas(servicoDePausaConsciente));
 
 // ---------- M1 — Lucas: uso de apps (depois do M2, porque pergunta ao bloqueador) ----------
@@ -142,9 +148,9 @@ const servicoDeUso = new ServicoDeUsoDeApps(
   repositorioDeApps,
   repositorioDeSessoesDeUso,
   relogio,
-  bloqueador,
+  bloqueadorComposto,
   servicoDePausaConsciente,
-  new BloqueioComLiberacao(bloqueioPorLimite, repositorioDeTentativas),
+  bloqueadorComposto,
 );
 rotas.push(criarRotasDeUso(servicoDeUso));
 
@@ -168,16 +174,18 @@ const servicoDeAlarmes = new ServicoDeAlarmes(
 rotas.push(criarRotasDeAlarmes(servicoDeAlarmes));
 
 // ---------- M3 — Vitória: metas diárias, tempo de foco e streak ----------
-// RN07/RN09: a meta entra no composto do M2 como mais um Bloqueador.
-bloqueadorComposto.adicionar(bloqueioPorLimite);
+// RN09: o limite diário já foi incluído no composto acima.
 const servicoDeMetas = new ServicoDeMetas(repositorioDeLimites, consultaDeUso, relogio);
 rotas.push(criarRotasDeMetas(servicoDeMetas));
 // RN11: durante o FOCO, os apps de distração ficam bloqueados.
 const repositorioDeFoco = new RepositorioDeFoco(banco);
 bloqueadorComposto.adicionar(
-  new BloqueioPorFoco(
-    repositorioDeFoco,
-    (appId) => repositorioDeApps.buscar(appId)?.categoria === 'DISTRACAO',
+  new BloqueioComLiberacao(
+    new BloqueioParaNaoEssenciais(new BloqueioPorFoco(
+      repositorioDeFoco,
+      (appId) => repositorioDeApps.buscar(appId)?.categoria === 'DISTRACAO',
+    ), appsEssenciais),
+    repositorioDeTentativas,
   ),
 );
 const servicoDeFoco = new ServicoDeFoco(repositorioDeFoco, relogio, barramento);

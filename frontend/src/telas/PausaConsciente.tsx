@@ -8,6 +8,7 @@ const MOTIVOS: Record<MotivoDeBloqueio, string> = {
   AGENDA: 'Este é um horário que você reservou para outras coisas. Um perfil de bloqueio está ativo agora.',
   FOCO: 'Você está no meio de uma sessão de foco. Abrir este app agora vai interromper o seu Pomodoro.',
   META: 'Você já usou todo o tempo que combinou consigo mesmo para este app hoje.',
+  CONTAGEM: 'Você já atingiu o limite de aberturas deste app hoje.',
 };
 
 // Inspire 4 s, segure 2 s, expire 4 s. Devolve a fase e o tamanho do círculo (0,55 a 1).

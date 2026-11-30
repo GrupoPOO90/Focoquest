@@ -12,6 +12,14 @@ export function criarRotasDePerfis(servico: ServicoDePerfis): Router {
     res.json(servico.listar(req.usuarioId));
   });
 
+  rotas.get('/regras-web-ativas', (req: Request, res: Response) => {
+    const perfis = servico.listar(req.usuarioId).filter((perfil) => perfil.bloqueandoAgora);
+    res.json({
+      sites: [...new Set(perfis.flatMap((perfil) => perfil.regrasWeb.sites))],
+      palavras: [...new Set(perfis.flatMap((perfil) => perfil.regrasWeb.palavras))],
+    });
+  });
+
   rotas.post('/perfis-bloqueio', (req: Request, res: Response) => {
     res.status(201).json(servico.criar(req.usuarioId, lerEntradaDePerfil(req.body)));
   });

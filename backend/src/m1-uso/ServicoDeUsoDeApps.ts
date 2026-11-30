@@ -1,5 +1,7 @@
 // M1 — RN02, RN07: abre e fecha apps, perguntando antes ao Bloqueador se o app pode abrir.
 import { ErroDeDominio } from '../comum/erros.js';
+import { diaLocal, inicioDoDia, somarDias } from '../comum/datas.js';
+import type { RegrasWeb } from '../m2-bloqueio/RegrasWeb.js';
 import {
   Bloqueador,
   DecisaoDeBloqueio,
@@ -98,18 +100,90 @@ export class ServicoDeUsoDeApps {
     return this.apps.registrarAndroid(nomeNormalizado, pacoteNormalizado, categoria);
   }
 
+  limitesDeAberturas(usuarioId: number): { appId: string; quantidade: number; abertas: number }[] {
+    const hoje = diaLocal(this.relogio.agora());
+    return this.sessoes.limitesDeAberturas(usuarioId, inicioDoDia(hoje), inicioDoDia(somarDias(hoje, 1)));
+  }
+
+  definirLimiteDeAberturas(usuarioId: number, appId: string, quantidade: number) {
+    this.buscarApp(appId);
+    if (!Number.isInteger(quantidade) || quantidade < 1) {
+      throw new ErroDeDominio('ENTRADA_INVALIDA', 'Informe uma quantidade positiva de aberturas.');
+    }
+    this.sessoes.definirLimiteDeAberturas(usuarioId, appId, quantidade);
+    return this.limitesDeAberturas(usuarioId).find((limite) => limite.appId === appId);
+  }
+
+  definirLimitesDeAberturas(usuarioId: number, apps: string[], quantidade: number, regras: RegrasWeb = { sites: [], palavras: [] }) {
+    if (!Number.isInteger(quantidade) || quantidade < 1 || apps.length + regras.sites.length + regras.palavras.length === 0 || new Set(apps).size !== apps.length) {
+      throw new ErroDeDominio('ENTRADA_INVALIDA', 'Informe alvos e uma quantidade positiva de aberturas.');
+    }
+    for (const app of apps) this.buscarApp(app);
+    const existentes = this.limitesDeAberturas(usuarioId);
+    if (apps.some((app) => existentes.some((limite) => limite.appId === app))) {
+      throw new ErroDeDominio('ENTRADA_INVALIDA', 'Um dos apps já possui limite de aberturas.');
+    }
+    const web = this.limitesWeb(usuarioId);
+    if (web.some((limite) => regras[limite.tipo].some((valor) => valor.toLocaleLowerCase('pt-BR') === limite.valor.toLocaleLowerCase('pt-BR')))) {
+      throw new ErroDeDominio('ENTRADA_INVALIDA', 'Um dos sites ou palavras-chave já possui limite de aberturas.');
+    }
+    this.sessoes.criarLimites(usuarioId, apps, regras, quantidade);
+    return this.limitesDeAberturas(usuarioId).filter((limite) => apps.includes(limite.appId));
+  }
+
+  limitesWeb(usuarioId: number) {
+    return this.sessoes.limitesWeb(usuarioId, diaLocal(this.relogio.agora()));
+  }
+
+  visitarEndereco(usuarioId: number, endereco: string) {
+    let url: URL;
+    try {
+      url = new URL(endereco.includes('://') ? endereco : `https://${endereco}`);
+      if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error();
+    } catch {
+      throw new ErroDeDominio('ENTRADA_INVALIDA', 'Informe um endereço válido.');
+    }
+    const host = url.hostname.toLowerCase().replace(/\.$/, '');
+    let texto = url.href;
+    try { texto = decodeURIComponent(url.href.replace(/\+/g, ' ')); } catch { /* Usa o endereço original. */ }
+    const limites = this.limitesWeb(usuarioId).filter((item) => item.tipo === 'sites'
+      ? host === item.valor || host.endsWith(`.${item.valor}`)
+      : texto.normalize('NFC').toLocaleLowerCase('pt-BR').includes(item.valor.normalize('NFC').toLocaleLowerCase('pt-BR')));
+    const bloqueado = limites.find((item) => item.abertas >= item.quantidade);
+    if (bloqueado) return { bloqueado: true, tipo: bloqueado.tipo, valor: bloqueado.valor };
+    this.sessoes.registrarAberturasWeb(usuarioId, diaLocal(this.relogio.agora()), limites);
+    return { bloqueado: false };
+  }
+
+  removerLimiteWeb(usuarioId: number, tipo: string, valor: string) {
+    if (!this.sessoes.removerLimiteWeb(usuarioId, tipo, valor)) {
+      throw new ErroDeDominio('NAO_ENCONTRADO', 'Limite de aberturas não encontrado.');
+    }
+  }
+
+  removerLimiteDeAberturas(usuarioId: number, appId: string): void {
+    if (!this.sessoes.removerLimiteDeAberturas(usuarioId, appId)) {
+      throw new ErroDeDominio('NAO_ENCONTRADO', 'Limite de aberturas não encontrado.');
+    }
+  }
+
   // RN07 + RN02: se o app estiver bloqueado, registra a tentativa (RN08) e lança APP_BLOQUEADO;
   // senão fecha a sessão aberta e abre uma nova.
   abrir(usuarioId: number, appId: string): AppAberto {
     const app = this.buscarApp(appId);
     const agora = this.relogio.agora();
+    const aberta = this.sessoes.buscarAberta(usuarioId);
     const decisao = this.decidir(usuarioId, app, agora);
 
     if (decisao.bloqueado) {
+      if (decisao.motivo === 'CONTAGEM') {
+        throw new ErroDeDominio('APP_BLOQUEADO', `O limite de aberturas de ${app.nome} foi atingido.`, {
+          motivo: 'CONTAGEM',
+        });
+      }
       throw this.registrarTentativa(usuarioId, app, decisao);
     }
 
-    const aberta = this.sessoes.buscarAberta(usuarioId);
     // Abrir de novo o app que já está aberto continua a mesma sessão.
     if (aberta !== null && aberta.appId === app.id) {
       return this.respostaDeAbertura(aberta.id, decisao);

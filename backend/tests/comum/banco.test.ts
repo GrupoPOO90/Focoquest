@@ -20,6 +20,8 @@ describe('Banco — migrations', () => {
       '040_missoes.sql',
       '050_apps_android.sql',
       '060_regras_web_agendadas.sql',
+      '070_limites_aberturas.sql',
+      '080_limites_aberturas_web.sql',
     ]);
   });
 });

@@ -1,6 +1,14 @@
 // M1 — RN02: grava e lê as sessões de uso (tabela sessoes_uso).
 import { Banco } from '../comum/banco.js';
 import { SessaoDeUso } from './SessaoDeUso.js';
+import type { RegrasWeb } from '../m2-bloqueio/RegrasWeb.js';
+
+export interface LimiteWeb {
+  tipo: 'sites' | 'palavras';
+  valor: string;
+  quantidade: number;
+  abertas: number;
+}
 
 interface LinhaDeSessao {
   id: number;
@@ -46,6 +54,60 @@ export class RepositorioDeSessoesDeUso {
       .prepare(`SELECT ${COLUNAS} FROM sessoes_uso WHERE usuario_id = ? AND fim IS NULL`)
       .get(usuarioId) as LinhaDeSessao | undefined;
     return linha === undefined ? null : this.paraObjeto(linha);
+  }
+
+  limitesDeAberturas(usuarioId: number, inicio: Date, fim: Date): { appId: string; quantidade: number; abertas: number }[] {
+    return this.banco.prepare(
+      `SELECT l.app_id AS appId, l.quantidade,
+        (SELECT COUNT(*) FROM sessoes_uso s
+         WHERE s.usuario_id = l.usuario_id AND s.app_id = l.app_id AND s.inicio >= ? AND s.inicio < ?) AS abertas
+       FROM limites_aberturas l WHERE l.usuario_id = ? ORDER BY l.app_id`,
+    ).all(inicio.toISOString(), fim.toISOString(), usuarioId) as { appId: string; quantidade: number; abertas: number }[];
+  }
+
+  definirLimiteDeAberturas(usuarioId: number, appId: string, quantidade: number): void {
+    this.banco.prepare(
+      `INSERT INTO limites_aberturas (usuario_id, app_id, quantidade) VALUES (?, ?, ?)
+       ON CONFLICT (usuario_id, app_id) DO UPDATE SET quantidade = excluded.quantidade`,
+    ).run(usuarioId, appId, quantidade);
+  }
+
+  limitesWeb(usuarioId: number, dia: string): LimiteWeb[] {
+    return this.banco.prepare(
+      `SELECT l.tipo, l.valor, l.quantidade, COALESCE(a.quantidade, 0) AS abertas
+       FROM limites_aberturas_web l LEFT JOIN aberturas_web a
+       ON a.usuario_id = l.usuario_id AND a.tipo = l.tipo AND a.valor = l.valor AND a.dia = ?
+       WHERE l.usuario_id = ? ORDER BY l.tipo, l.valor`,
+    ).all(dia, usuarioId) as LimiteWeb[];
+  }
+
+  criarLimites(usuarioId: number, apps: string[], regras: RegrasWeb, quantidade: number): void {
+    this.banco.transaction(() => {
+      for (const appId of apps) this.definirLimiteDeAberturas(usuarioId, appId, quantidade);
+      const inserir = this.banco.prepare('INSERT INTO limites_aberturas_web (usuario_id, tipo, valor, quantidade) VALUES (?, ?, ?, ?)');
+      for (const site of regras.sites) inserir.run(usuarioId, 'sites', site, quantidade);
+      for (const palavra of regras.palavras) inserir.run(usuarioId, 'palavras', palavra, quantidade);
+    })();
+  }
+
+  registrarAberturasWeb(usuarioId: number, dia: string, limites: LimiteWeb[]): void {
+    const inserir = this.banco.prepare(
+      `INSERT INTO aberturas_web (usuario_id, tipo, valor, dia, quantidade) VALUES (?, ?, ?, ?, 1)
+       ON CONFLICT (usuario_id, tipo, valor, dia) DO UPDATE SET quantidade = quantidade + 1`,
+    );
+    this.banco.transaction(() => {
+      for (const limite of limites) inserir.run(usuarioId, limite.tipo, limite.valor, dia);
+    })();
+  }
+
+  removerLimiteWeb(usuarioId: number, tipo: string, valor: string): boolean {
+    return this.banco.prepare('DELETE FROM limites_aberturas_web WHERE usuario_id = ? AND tipo = ? AND valor = ?')
+      .run(usuarioId, tipo, valor).changes > 0;
+  }
+
+  removerLimiteDeAberturas(usuarioId: number, appId: string): boolean {
+    return this.banco.prepare('DELETE FROM limites_aberturas WHERE usuario_id = ? AND app_id = ?')
+      .run(usuarioId, appId).changes > 0;
   }
 
   // Sessões do app que tocam o intervalo [de, ate), inclusive a que está aberta.

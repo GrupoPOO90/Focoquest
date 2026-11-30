@@ -23,6 +23,18 @@ const ESTUDO = {
 };
 
 describe('RN05 — /api/perfis-bloqueio', () => {
+  it('entrega ao Android somente as regras web ativas e respeita pausas', async () => {
+    const { app } = montarApp();
+    const criado = await request(app).post('/api/perfis-bloqueio').send({
+      ...ESTUDO, apps: [], regrasWeb: { sites: ['example.org'], palavras: ['shorts'] },
+    });
+    expect(criado.status).toBe(201);
+    expect((await request(app).get('/api/regras-web-ativas')).body).toEqual({
+      sites: ['example.org'], palavras: ['shorts'],
+    });
+    expect((await request(app).post(`/api/perfis-bloqueio/${criado.body.id}/pausar`).send({ minutos: 5 })).status).toBe(200);
+    expect((await request(app).get('/api/regras-web-ativas')).body).toEqual({ sites: [], palavras: [] });
+  });
   it('POST cria (201), GET lista, PUT edita, PATCH desliga e DELETE remove (204)', async () => {
     const { app } = montarApp();
     const criado = await request(app).post('/api/perfis-bloqueio').send(ESTUDO);

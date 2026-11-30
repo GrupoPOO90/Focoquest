@@ -17,6 +17,11 @@ export function criarRotasDeMetas(servicoDeMetas: ServicoDeMetas): Router {
     res.json(servicoDeMetas.avisosPendentes(req.usuarioId));
   });
 
+  rotas.get('/limites/:appId', (req: Request, res: Response) => {
+    const meta = servicoDeMetas.listar(req.usuarioId).find((item) => item.appId === String(req.params.appId));
+    res.json(meta ?? null);
+  });
+
   rotas.post('/limites', (req: Request, res: Response) => {
     const { apps, minutos } = req.body ?? {};
     if (!Array.isArray(apps) || !apps.every((app) => typeof app === 'string' && app.length > 0) || typeof minutos !== 'number') {

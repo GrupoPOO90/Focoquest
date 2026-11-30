@@ -21,6 +21,8 @@ export function Bloqueios({ aoEditarBloqueio, ...props }: Props) {
   const minuto = Math.floor(props.agora / 60_000);
   const perfis = useDados(() => api.perfis(), [versao, minuto], mostrarErro);
   const metas = useDados(() => api.metas(), [versao], mostrarErro);
+  const contagens = useDados(() => api.limitesDeAberturas(), [versao], mostrarErro);
+  const contagensWeb = useDados(() => api.limitesDeAberturasWeb(), [versao], mostrarErro);
 
   return (
     <section className="conteudo-secao-bloqueio" aria-labelledby="titulo-bloqueio">
@@ -28,12 +30,35 @@ export function Bloqueios({ aoEditarBloqueio, ...props }: Props) {
         <h2 id="titulo-bloqueio" className="titulo-bloqueio"><IconeFontAwesome nome="shield" tamanho={20} /> Bloqueios</h2>
         <button className="botao-secundario destaque" onClick={() => aoEditarBloqueio('novo')}>+ Adicionar</button>
       </div>
-      {(perfis === null || metas === null) && <p className="vazio">Carregando…</p>}
-      {perfis?.length === 0 && metas?.length === 0 && <p className="vazio">Nenhum bloqueio configurado.</p>}
+      {(perfis === null || metas === null || contagens === null || contagensWeb === null) && <p className="vazio">Carregando…</p>}
+      {perfis?.length === 0 && metas?.length === 0 && contagens?.length === 0 && contagensWeb?.length === 0 && <p className="vazio">Nenhum bloqueio configurado.</p>}
       {perfis?.map((perfil) => (
         <CartaoDePerfil key={perfil.id} perfil={perfil} {...props} aoEditar={() => aoEditarBloqueio(perfil)} />
       ))}
       {metas?.map((meta) => <CartaoDeMeta key={meta.appId} meta={meta} {...props} />)}
+      {contagens?.map((contagem) => (
+        <div className="cartao meta" key={contagem.appId}>
+          <span className="tipo-bloqueio"><IconeFontAwesome nome="refresh" /> Contagem de inicializações</span>
+          <div className="meta-topo"><strong>{props.apps.find((app) => app.id === contagem.appId)?.nome ?? contagem.appId}</strong><span>{contagem.abertas}/{contagem.quantidade} aberturas</span></div>
+          <button className="botao-secundario perigo" onClick={async () => {
+            try {
+              await api.removerLimiteDeAberturas(contagem.appId);
+              props.avisar('Limite de aberturas removido.', 'sucesso');
+              props.recarregar();
+            } catch (erro) { props.mostrarErro(erro); }
+          }}>Remover</button>
+        </div>
+      ))}
+      {contagensWeb?.map((contagem) => (
+        <div className="cartao meta" key={`${contagem.tipo}-${contagem.valor}`}>
+          <span className="tipo-bloqueio"><IconeFontAwesome nome={contagem.tipo === 'sites' ? 'globe' : 'hashtag'} /> Contagem de acessos</span>
+          <div className="meta-topo"><strong>{contagem.valor}</strong><span>{contagem.abertas}/{contagem.quantidade} acessos</span></div>
+          <button className="botao-secundario perigo" onClick={async () => {
+            try { await api.removerLimiteDeAberturasWeb(contagem.tipo, contagem.valor); props.recarregar(); }
+            catch (erro) { props.mostrarErro(erro); }
+          }}>Remover</button>
+        </div>
+      ))}
     </section>
   );
 }

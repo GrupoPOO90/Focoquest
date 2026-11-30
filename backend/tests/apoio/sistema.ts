@@ -12,6 +12,7 @@ import { ServicoDeAlarmes } from '../../src/m1-uso/ServicoDeAlarmes.js';
 import { ServicoDeEstatisticas } from '../../src/m1-uso/ServicoDeEstatisticas.js';
 import { RepositorioDeApps } from '../../src/m1-uso/RepositorioDeApps.js';
 import { RepositorioDeSessoesDeUso } from '../../src/m1-uso/RepositorioDeSessoesDeUso.js';
+import { BloqueioPorQuantidade } from '../../src/m1-uso/BloqueioPorQuantidade.js';
 import {
   criarRotasDeAlarmes,
   criarRotasDeEstatisticas,
@@ -19,6 +20,7 @@ import {
 } from '../../src/m1-uso/rotas.js';
 import { ServicoDeUsoDeApps } from '../../src/m1-uso/ServicoDeUsoDeApps.js';
 import { BloqueadorComposto } from '../../src/m2-bloqueio/BloqueadorComposto.js';
+import { BloqueioParaNaoEssenciais } from '../../src/m2-bloqueio/BloqueioParaNaoEssenciais.js';
 import { BloqueioComLiberacao } from '../../src/m2-bloqueio/BloqueioComLiberacao.js';
 import { BloqueioPorAgenda } from '../../src/m2-bloqueio/BloqueioPorAgenda.js';
 import { PausaConsciente } from '../../src/m2-bloqueio/PoliticaDeDesbloqueio.js';
@@ -84,10 +86,7 @@ export function montarSistema(inicioIso: string, aleatorio: () => number = () =>
 
   // M2
   const repositorioDePerfis = new RepositorioDePerfis(banco);
-  const bloqueadorComposto = new BloqueadorComposto(
-    [new BloqueioPorAgenda(repositorioDePerfis)],
-    ['telefone', 'mensagens'],
-  );
+  const appsEssenciais = ['telefone', 'mensagens'];
   const servicoDePerfis = new ServicoDePerfis(repositorioDePerfis, relogio);
   const repositorioDeTentativas = new RepositorioDeTentativas(banco);
   const servicoDePausaConsciente = new ServicoDePausaConsciente(
@@ -96,18 +95,26 @@ export function montarSistema(inicioIso: string, aleatorio: () => number = () =>
     barramento,
     new PausaConsciente(),
   );
-  const bloqueador = new BloqueioComLiberacao(bloqueadorComposto, repositorioDeTentativas);
   const repositorioDeLimites = new RepositorioDeLimites(banco);
   const bloqueioPorLimite = new BloqueioPorLimite(repositorioDeLimites, consultaDeUso);
+  const bloqueioPorQuantidade = new BloqueioPorQuantidade(repositorioDeSessoesDeUso);
+  const bloqueadorComposto = new BloqueadorComposto([
+    bloqueioPorQuantidade,
+    new BloqueioComLiberacao(
+      new BloqueioParaNaoEssenciais(new BloqueioPorAgenda(repositorioDePerfis), appsEssenciais),
+      repositorioDeTentativas,
+    ),
+    new BloqueioComLiberacao(bloqueioPorLimite, repositorioDeTentativas),
+  ], []);
 
   // M1 (serviço de uso)
   const servicoDeUso = new ServicoDeUsoDeApps(
     repositorioDeApps,
     repositorioDeSessoesDeUso,
     relogio,
-    bloqueador,
+    bloqueadorComposto,
     servicoDePausaConsciente,
-    new BloqueioComLiberacao(bloqueioPorLimite, repositorioDeTentativas),
+    bloqueadorComposto,
   );
 
   const repositorioDeHistorico = new RepositorioDeHistorico(banco);
@@ -126,11 +133,16 @@ export function montarSistema(inicioIso: string, aleatorio: () => number = () =>
   );
 
   // M3
-  bloqueadorComposto.adicionar(bloqueioPorLimite);
   const servicoDeMetas = new ServicoDeMetas(repositorioDeLimites, consultaDeUso, relogio);
   const repositorioDeFoco = new RepositorioDeFoco(banco);
   bloqueadorComposto.adicionar(
-    new BloqueioPorFoco(repositorioDeFoco, ['instagram', 'tiktok', 'youtube', 'x', 'jogo']),
+    new BloqueioComLiberacao(
+      new BloqueioParaNaoEssenciais(
+        new BloqueioPorFoco(repositorioDeFoco, ['instagram', 'tiktok', 'youtube', 'x', 'jogo']),
+        appsEssenciais,
+      ),
+      repositorioDeTentativas,
+    ),
   );
   const servicoDeFoco = new ServicoDeFoco(repositorioDeFoco, relogio, barramento);
   barramento.assinar('PausaIgnorada', (evento) => {

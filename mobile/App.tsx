@@ -31,17 +31,20 @@ import type {
   Conquista,
   Foco,
   Inventario,
+  LimiteDeAberturas,
+  LimiteDeAberturasWeb,
   Item,
   Meta,
   Missao,
   Perfil,
   Personagem,
   Semana,
+  Streak,
   UsoApp,
 } from './src/api';
 
 type Aba = 'BLOQUEIO' | 'ESTRITO' | 'INSIGHTS' | 'PERFIL';
-type RotaFluxo = 'NOVO_BLOQUEIO' | 'TEMPO_ATIVO' | 'REVISAO' | 'ESCOLHER_APPS' | 'LIMITE' | 'ANDROID' | 'JORNADA' | 'REGRAS_GLOBAIS';
+type RotaFluxo = 'NOVO_BLOQUEIO' | 'TEMPO_ATIVO' | 'REVISAO' | 'ESCOLHER_APPS' | 'LIMITE' | 'CONTAGEM' | 'ANDROID' | 'JORNADA' | 'REGRAS_GLOBAIS';
 type AbaSeletor = 'APPS' | 'WEBS' | 'PALAVRAS';
 type OpcaoApp = {
   chave: string;
@@ -143,16 +146,22 @@ function Campo({
 function TelaFocoQuest() {
   const [aba, setAba] = useState<Aba>('BLOQUEIO');
   const [rotaFluxo, setRotaFluxo] = useState<RotaFluxo | null>(null);
-  const [rotaAnteriorSeletor, setRotaAnteriorSeletor] = useState<'REVISAO' | 'LIMITE' | 'REGRAS_GLOBAIS'>('REVISAO');
+  const [rotaAnteriorSeletor, setRotaAnteriorSeletor] = useState<'REVISAO' | 'LIMITE' | 'CONTAGEM' | 'REGRAS_GLOBAIS'>('REVISAO');
   const [rotaAnteriorLimite, setRotaAnteriorLimite] = useState<'NOVO_BLOQUEIO' | null>(null);
   const [abaSeletor, setAbaSeletor] = useState<AbaSeletor>('APPS');
   const [apps, setApps] = useState<App[]>([]);
   const [perfis, setPerfis] = useState<Perfil[]>([]);
   const [metas, setMetas] = useState<Meta[]>([]);
+  const [limitesDeAberturas, setLimitesDeAberturas] = useState<LimiteDeAberturas[]>([]);
+  const [limitesDeAberturasWeb, setLimitesDeAberturasWeb] = useState<LimiteDeAberturasWeb[]>([]);
+  const [quantidadeAberturas, setQuantidadeAberturas] = useState('5');
+  const [streak, setStreak] = useState<Streak | null>(null);
   const [alarmes, setAlarmes] = useState<Alarme[]>([]);
   const [foco, setFoco] = useState<Foco | undefined>();
   const [personagem, setPersonagem] = useState<Personagem | undefined>();
   const [semana, setSemana] = useState<Semana | undefined>();
+  const [periodoEstatisticas, setPeriodoEstatisticas] = useState<'hoje' | 'semana' | 'tendencia'>('hoje');
+  const [tendencia, setTendencia] = useState<Semana[]>([]);
   const [usoApps, setUsoApps] = useState<UsoApp[]>([]);
   const [missoes, setMissoes] = useState<{ diarias: Missao[]; semanais: Missao[] }>({ diarias: [], semanais: [] });
   const [conquistas, setConquistas] = useState<Conquista[]>([]);
@@ -169,6 +178,7 @@ function TelaFocoQuest() {
   const [buscaApp, setBuscaApp] = useState('');
   const [metaRascunho, setMetaRascunho] = useState<Record<string, string>>({});
   const [nomePerfil, setNomePerfil] = useState('Estudo');
+  const [perfilEmEdicao, setPerfilEmEdicao] = useState<Perfil | null>(null);
   const [intervalos, setIntervalos] = useState([{ inicio: '08:00', fim: '12:00' }]);
   const [diasSelecionados, setDiasSelecionados] = useState([1, 2, 3, 4, 5]);
   const [diaInteiro, setDiaInteiro] = useState(false);
@@ -180,21 +190,42 @@ function TelaFocoQuest() {
     try { return blockerDisponivel && Blocker ? Blocker.getBlockedSites() : []; } catch { return []; }
   });
   const [dominioRascunho, setDominioRascunho] = useState('');
+  const [sitesDaAgenda, setSitesDaAgenda] = useState<string[]>([]);
+  const [palavrasDaAgenda, setPalavrasDaAgenda] = useState<string[]>([]);
   const [palavrasChaveBloqueadas, setPalavrasChaveBloqueadas] = useState<string[]>(() => {
     try { return blockerDisponivel && Blocker ? Blocker.getBlockedKeywords?.() ?? [] : []; } catch { return []; }
   });
   const [palavraChaveRascunho, setPalavraChaveRascunho] = useState('');
 
+  useEffect(() => {
+    if (aba !== 'INSIGHTS') return;
+    let ativo = true;
+    Promise.all([
+      api.usoApps(periodoEstatisticas === 'hoje' ? 'hoje' : 'semana'),
+      ...(periodoEstatisticas === 'tendencia' ? [Promise.all([3, 2, 1, 0].map((indice) => api.semana(indice)))] : []),
+    ]).then(([uso, historico]) => {
+      if (!ativo) return;
+      setUsoApps(uso);
+      if (historico) setTendencia(historico);
+    }).catch((e: unknown) => {
+      if (ativo) setErro(e instanceof Error ? e.message : 'Não foi possível carregar as estatísticas.');
+    });
+    return () => { ativo = false; };
+  }, [aba, periodoEstatisticas]);
+
   const atualizarBase = useCallback(async () => {
     setCarregando(true);
     setErro('');
     try {
-      const [listaApps, listaPerfis, listaMetas, listaAlarmes, sessaoFoco, ficha, semanaAtual, usoAtual, inventarioAtual] = await Promise.all([
-        api.apps(), api.perfis(), api.metas(), api.alarmes(), api.focoAtual(), api.personagem(), api.semana(), api.usoApps(), api.inventario(),
+      const [listaApps, listaPerfis, listaMetas, listaAlarmes, sessaoFoco, ficha, semanaAtual, usoAtual, inventarioAtual, aberturas, streakAtual, aberturasWeb] = await Promise.all([
+        api.apps(), api.perfis(), api.metas(), api.alarmes(), api.focoAtual(), api.personagem(), api.semana(), api.usoApps(periodoEstatisticas === 'hoje' ? 'hoje' : 'semana'), api.inventario(), api.limitesDeAberturas(), api.streak(), api.limitesDeAberturasWeb(),
       ]);
       setApps(listaApps);
       setPerfis(listaPerfis);
       setMetas(listaMetas);
+      setLimitesDeAberturas(aberturas);
+      setLimitesDeAberturasWeb(aberturasWeb);
+      setStreak(streakAtual);
       setAlarmes(listaAlarmes);
       setFoco(sessaoFoco);
       setPersonagem(ficha);
@@ -206,7 +237,7 @@ function TelaFocoQuest() {
     } finally {
       setCarregando(false);
     }
-  }, []);
+  }, [periodoEstatisticas]);
 
   const atualizarAndroid = useCallback(() => {
     if (!blockerDisponivel || !Blocker) return;
@@ -239,26 +270,6 @@ function TelaFocoQuest() {
     Blocker.configure(API_BASE_URL, JSON.stringify(mapeamentos), JSON.stringify(dominiosBloqueados));
     Blocker.configureBlockedKeywords?.(JSON.stringify(palavrasChaveBloqueadas));
   }, [apps, dominiosBloqueados, palavrasChaveBloqueadas]);
-
-  const salvarRegrasGlobaisNativas = useCallback(() => {
-    if (!blockerDisponivel || !Blocker) {
-      throw new Error('Instale o development build Android para salvar os bloqueios neste dispositivo.');
-    }
-    if (palavrasChaveBloqueadas.length > 0 && (!Blocker.configureBlockedKeywords || !Blocker.getBlockedKeywords)) {
-      throw new Error('Atualize o development build Android para salvar palavras-chave.');
-    }
-    configurarBloqueadorNativo();
-    const sitesLidos = [...Blocker.getBlockedSites()].sort();
-    if (JSON.stringify(sitesLidos) !== JSON.stringify([...dominiosBloqueados].sort())) {
-      throw new Error('O Android não confirmou o salvamento dos sites. Tente novamente.');
-    }
-    if (palavrasChaveBloqueadas.length > 0) {
-      const palavrasLidas = [...(Blocker.getBlockedKeywords?.() ?? [])].sort();
-      if (JSON.stringify(palavrasLidas) !== JSON.stringify([...palavrasChaveBloqueadas].sort())) {
-        throw new Error('O Android não confirmou o salvamento das palavras-chave. Tente novamente.');
-      }
-    }
-  }, [configurarBloqueadorNativo, dominiosBloqueados, palavrasChaveBloqueadas]);
 
   useEffect(() => {
     try {
@@ -389,12 +400,30 @@ function TelaFocoQuest() {
   };
 
   const prepararNovoAgendamento = (rota: 'NOVO_BLOQUEIO' | 'TEMPO_ATIVO') => {
+    setPerfilEmEdicao(null);
     setNomePerfil('Estudo');
     setIntervalos([{ inicio: '08:00', fim: '12:00' }]);
     setDiasSelecionados([1, 2, 3, 4, 5]);
     setDiaInteiro(false);
     setAppsSelecionados([]);
+    setSitesDaAgenda([]);
+    setPalavrasDaAgenda([]);
     setRotaFluxo(rota);
+  };
+
+  const editarBloqueio = (perfil: Perfil) => {
+    setPerfilEmEdicao(perfil);
+    setNomePerfil(perfil.nome);
+    setIntervalos([{ inicio: perfil.inicio, fim: perfil.fim === '24:00' ? '23:59' : perfil.fim }]);
+    setDiaInteiro(perfil.inicio === '00:00' && perfil.fim === '24:00');
+    setDiasSelecionados(perfil.diasDaSemana);
+    setAppsSelecionados(perfil.apps.map((id) => {
+      const opcao = opcoesApps.find((item) => item.appId === id);
+      return opcao?.chave ?? id;
+    }));
+    setSitesDaAgenda(perfil.regrasWeb?.sites ?? []);
+    setPalavrasDaAgenda(perfil.regrasWeb?.palavras ?? []);
+    setRotaFluxo('REVISAO');
   };
 
   const voltarFluxo = () => {
@@ -404,6 +433,7 @@ function TelaFocoQuest() {
     }
     if (rotaFluxo === 'REVISAO') setRotaFluxo('TEMPO_ATIVO');
     else if (rotaFluxo === 'TEMPO_ATIVO') setRotaFluxo('NOVO_BLOQUEIO');
+    else if (rotaFluxo === 'CONTAGEM') setRotaFluxo('NOVO_BLOQUEIO');
     else if (rotaFluxo === 'LIMITE') {
       setMetaEmEdicao(null);
       setRotaFluxo(rotaAnteriorLimite);
@@ -413,7 +443,11 @@ function TelaFocoQuest() {
     else setRotaFluxo(null);
   };
 
-  const abrirSeletorApps = (retorno: 'REVISAO' | 'LIMITE' | 'REGRAS_GLOBAIS', abaInicial: AbaSeletor = 'APPS') => {
+  const abrirSeletorApps = (retorno: 'REVISAO' | 'LIMITE' | 'CONTAGEM' | 'REGRAS_GLOBAIS', abaInicial: AbaSeletor = 'APPS') => {
+    if (retorno === 'REGRAS_GLOBAIS') {
+      setSitesDaAgenda(dominiosBloqueados);
+      setPalavrasDaAgenda(palavrasChaveBloqueadas);
+    }
     setRotaAnteriorSeletor(retorno);
     setAbaSeletor(abaInicial);
     setBuscaSeletor('');
@@ -432,7 +466,7 @@ function TelaFocoQuest() {
       return;
     }
     setErro('');
-    setDominiosBloqueados((atuais) => atuais.includes(dominio) ? atuais : [...atuais, dominio].sort());
+    setSitesDaAgenda((atuais) => atuais.includes(dominio) ? atuais : [...atuais, dominio].sort());
     setDominioRascunho('');
   };
 
@@ -443,7 +477,7 @@ function TelaFocoQuest() {
       return;
     }
     setErro('');
-    setPalavrasChaveBloqueadas((atuais) => atuais.some((item) => item.toLocaleLowerCase('pt-BR') === palavra.toLocaleLowerCase('pt-BR'))
+    setPalavrasDaAgenda((atuais) => atuais.some((item) => item.toLocaleLowerCase('pt-BR') === palavra.toLocaleLowerCase('pt-BR'))
       ? atuais
       : [...atuais, palavra].sort((a, b) => a.localeCompare(b, 'pt-BR')));
     setPalavraChaveRascunho('');
@@ -464,54 +498,56 @@ function TelaFocoQuest() {
         ids.push(cadastrado.id);
       }
     }
+    for (const chave of appsSelecionados) {
+      if (perfilEmEdicao?.apps.includes(chave) && !opcoesApps.some((opcao) => opcao.chave === chave)) {
+        ids.push(chave);
+      }
+    }
     return [...new Set(ids)];
   };
 
   const salvarAgendamento = async () => {
     setErro('');
     setMensagem('');
-    const temRegraSelecionada = appsSelecionados.length > 0 || dominiosBloqueados.length > 0 || palavrasChaveBloqueadas.length > 0;
+    const temRegraSelecionada = appsSelecionados.length > 0 || sitesDaAgenda.length > 0 || palavrasDaAgenda.length > 0;
     if (!temRegraSelecionada) {
       setErro('Escolha ao menos um app, site ou palavra-chave para bloquear.');
-      return;
-    }
-    if (appsSelecionados.length === 0) {
-      if (!blockerDisponivel || !Blocker) {
-        setErro('Instale o development build Android para salvar e aplicar bloqueios de sites ou palavras-chave.');
-        return;
-      }
-      if (palavrasChaveBloqueadas.length > 0 && !Blocker.configureBlockedKeywords) {
-        setErro('Atualize o development build Android para aplicar bloqueios por palavra-chave.');
-        return;
-      }
-      try {
-        salvarRegrasGlobaisNativas();
-        setMensagem(statusNativo.acessibilidade
-          ? 'Bloqueio global de site ou palavra-chave salvo e ativo.'
-          : 'Regra global salva. Ative o serviço de acessibilidade para aplicá-la.');
-        setRotaFluxo(null);
-      } catch (e) {
-        setErro(e instanceof Error ? e.message : 'Não foi possível salvar as regras de bloqueio.');
-      }
       return;
     }
     if (diasSelecionados.length === 0) {
       setErro('Selecione pelo menos um dia da semana.');
       return;
     }
-    const faixas = diaInteiro ? [{ inicio: '00:00', fim: '23:59' }] : intervalos;
-    if (faixas.some((faixa) => !/^([01]\d|2[0-3]):[0-5]\d$/.test(faixa.inicio) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(faixa.fim) || faixa.inicio === faixa.fim)) {
+    const faixas = diaInteiro ? [{ inicio: '00:00', fim: '24:00' }] : intervalos;
+    if (faixas.some((faixa) => !/^([01]\d|2[0-3]):[0-5]\d$/.test(faixa.inicio) || !(faixa.fim === '24:00' || /^([01]\d|2[0-3]):[0-5]\d$/.test(faixa.fim)) || faixa.inicio === faixa.fim)) {
       setErro('Confira os horários. Use HH:MM e escolha horários diferentes.');
       return;
     }
     try {
       const ids = await resolverIdsSelecionados();
-      if (ids.length === 0) throw new Error('Não foi possível vincular os apps selecionados ao catálogo.');
+      if (appsSelecionados.length > 0 && ids.length === 0) throw new Error('Não foi possível vincular os apps selecionados ao catálogo.');
+      if (perfilEmEdicao) {
+        if (faixas.length !== 1) throw new Error('Use uma faixa de horário ao editar este bloqueio.');
+        await api.editarPerfil({
+          ...perfilEmEdicao,
+          nome: nomePerfil.trim() || 'Bloqueio',
+          apps: ids,
+          regrasWeb: { sites: sitesDaAgenda, palavras: palavrasDaAgenda },
+          diasDaSemana: diasSelecionados,
+          inicio: faixas[0].inicio,
+          fim: faixas[0].fim,
+        });
+        setMensagem('Bloqueio atualizado.');
+        setRotaFluxo(null);
+        await atualizarBase();
+        return;
+      }
       for (let indice = 0; indice < faixas.length; indice += 1) {
         const faixa = faixas[indice];
         const perfilCriado = await api.criarPerfil({
           nome: faixas.length === 1 ? (nomePerfil.trim() || 'Novo bloqueio') : `${nomePerfil.trim() || 'Novo bloqueio'} ${indice + 1}`,
           apps: ids,
+          regrasWeb: { sites: sitesDaAgenda, palavras: palavrasDaAgenda },
           diasDaSemana: diasSelecionados,
           inicio: faixa.inicio,
           fim: faixa.fim,
@@ -532,11 +568,17 @@ function TelaFocoQuest() {
       setErro('Selecione ao menos um app e informe um limite em minutos maior que zero.');
       return;
     }
+    if (!metaEmEdicao && (sitesDaAgenda.length > 0 || palavrasDaAgenda.length > 0)) {
+      setErro('Limites por site e palavra-chave ainda não estão disponíveis. Remova esses itens para salvar.');
+      return;
+    }
     setErro('');
     try {
       const ids = metaEmEdicao ? [metaEmEdicao] : await resolverIdsSelecionados();
       if (ids.length === 0) throw new Error('Não foi possível vincular os apps selecionados ao catálogo.');
-      const limitesAtualizados = await Promise.all(ids.map((id) => api.definirMeta(id, minutos)));
+      const limitesAtualizados = metaEmEdicao
+        ? [await api.definirMeta(metaEmEdicao, minutos)]
+        : await api.criarLimites(ids, minutos);
       setMetas((atuais) => {
         const porApp = new Map(atuais.map((meta) => [meta.appId, meta]));
         limitesAtualizados.forEach((meta) => porApp.set(meta.appId, meta));
@@ -551,36 +593,63 @@ function TelaFocoQuest() {
     }
   };
 
+  const salvarContagem = async () => {
+    const quantidade = Number(quantidadeAberturas);
+    if (!Number.isInteger(quantidade) || quantidade < 1 || appsSelecionados.length + sitesDaAgenda.length + palavrasDaAgenda.length === 0) {
+      setErro('Escolha ao menos um alvo e uma quantidade positiva de aberturas.');
+      return;
+    }
+    try {
+      const ids = await resolverIdsSelecionados();
+      if (appsSelecionados.length > 0 && ids.length === 0) throw new Error('Não foi possível vincular os aplicativos.');
+      await api.criarLimitesDeAberturas(ids, quantidade, { sites: sitesDaAgenda, palavras: palavrasDaAgenda });
+      setRotaFluxo(null);
+      await atualizarBase();
+      setMensagem('Limite de aberturas salvo.');
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : 'Não foi possível salvar o limite.');
+    }
+  };
+
   const renderInicio = () => (
     <>
+      <Text style={styles.heroTitle}>Principal</Text>
+      <Cartao>
+        <View style={styles.rowWrap}>
+          <FontAwesomeIcon name="fire" size={24} />
+          <View>
+            <Text style={styles.rowTitle}>{streak?.atual ?? '–'} {streak?.atual === 1 ? 'dia' : 'dias'}</Text>
+            <Text style={styles.smallMuted}>{streak?.hoje === 'EM_ANDAMENTO' ? 'Hoje: tudo dentro das metas' : streak?.hoje === 'EM_RISCO' ? 'Hoje: cuidado, uma meta passou de 80%' : streak?.hoje === 'NAO_CUMPRIDO' ? 'Hoje: uma meta estourou' : 'Defina metas para contar a streak'}</Text>
+          </View>
+        </View>
+      </Cartao>
       <Cartao>
         <View style={styles.heroCard}>
-          <View style={styles.heroPortrait}><PersonagemPixel estagio={personagem?.estagio ?? 'Aprendiz'} equipados={idsEquipados} tamanho={100} /></View>
+          <View style={styles.avatarPrincipal}><PersonagemPixel estagio={personagem?.estagio ?? 'Aprendiz'} equipados={idsEquipados} tamanho={64} /></View>
           <View style={styles.heroDetails}>
-            <Text style={styles.eyebrow}>Seu personagem</Text>
-            <Text style={styles.rowTitle}>{personagem?.estagio ?? 'Aventureiro'} · nível {personagem?.nivel ?? 1}</Text>
-            <Text style={styles.smallMuted}>{personagem?.xpTotal ?? 0} XP · {inventario?.moedas ?? personagem?.moedas ?? 0} moedas</Text>
-            <View style={styles.heroProgressTrack}><View style={[styles.heroProgressFill, { width: `${Math.min(100, (((personagem?.xpTotal ?? 0) % Math.max(1, (personagem?.nivel ?? 1) * 100)) / Math.max(1, (personagem?.nivel ?? 1) * 100)) * 100)}%` }]} /></View>
+            <Text style={styles.rowTitle}>Nível {personagem?.nivel ?? 1} · {personagem?.estagio ?? 'Aprendiz'}</Text>
+            <Text style={styles.smallMuted}>{inventario?.moedas ?? personagem?.moedas ?? 0} moedas</Text>
+            <Text style={styles.smallMuted}>XP {Math.max(0, (personagem?.xpTotal ?? 0) - (100 * (personagem?.nivel ?? 1) * ((personagem?.nivel ?? 1) - 1)) / 2)}/{100 * (personagem?.nivel ?? 1)}</Text>
+            <View style={styles.heroProgressTrack}><View style={[styles.heroProgressFill, { width: `${Math.min(100, Math.max(0, ((personagem?.xpTotal ?? 0) - (100 * (personagem?.nivel ?? 1) * ((personagem?.nivel ?? 1) - 1)) / 2) / (100 * (personagem?.nivel ?? 1))) * 100)}%` }]} /></View>
             <Text style={styles.smallMuted}>HP {inventario?.hp ?? personagem?.hp ?? 0}/100</Text>
           </View>
         </View>
       </Cartao>
-      <View style={styles.metricsRow}>
-        <View style={styles.metricCard}><Text style={styles.metric}>{perfis.filter((perfil) => perfil.ativo).length}</Text><Text style={styles.muted}>agendas ativas</Text></View>
-        <View style={styles.metricCard}><Text style={styles.metric}>{apps.filter((app) => app.bloqueado).length}</Text><Text style={styles.muted}>apps bloqueados agora</Text></View>
-      </View>
-      <Cartao titulo="Agendas">
+      <View style={styles.rowBetween}>
+        <Text style={styles.rowTitle}><FontAwesomeIcon name="shield" size={18} />  Bloqueios</Text>
         <TouchableOpacity onPress={() => prepararNovoAgendamento('NOVO_BLOQUEIO')} style={styles.addSchedule} accessibilityRole="button">
-          <Text style={styles.addScheduleText}>Adicionar</Text>
+          <Text style={styles.addScheduleText}>+ Adicionar</Text>
         </TouchableOpacity>
-        {perfis.length === 0 ? (
+      </View>
+        {perfis.length === 0 && metas.length === 0 && limitesDeAberturas.length === 0 && limitesDeAberturasWeb.length === 0 ? (
           <View style={styles.emptyState}>
             <FontAwesomeIcon name="clock" size={28} style={styles.emptyIcon} />
             <Text style={styles.rowTitle}>Nenhum bloqueio agendado</Text>
             <Text style={styles.muted}>Crie uma agenda para escolher horários e apps que quer bloquear.</Text>
           </View>
         ) : perfis.map((perfil) => (
-          <View key={perfil.id} style={styles.scheduleCard}>
+          <Cartao key={perfil.id}>
+          <View style={styles.scheduleCard}>
             <View style={styles.scheduleIcon}><FontAwesomeIcon name="clock" size={19} /></View>
             <View style={styles.flex}>
               <Text style={styles.rowTitle}>{perfil.nome}</Text>
@@ -596,10 +665,29 @@ function TelaFocoQuest() {
             >
               <FontAwesomeIcon name={perfil.ativo ? 'pause' : 'play'} size={13} />
             </TouchableOpacity>
+            <TouchableOpacity onPress={() => editarBloqueio(perfil)} style={styles.smallAction} accessibilityRole="button" accessibilityLabel={`Editar ${perfil.nome}`}>
+              <Text style={styles.smallActionText}>Editar</Text>
+            </TouchableOpacity>
           </View>
+          </Cartao>
         ))}
-      </Cartao>
-      <Cartao titulo="Bloqueios globais">
+      {limitesDeAberturas.map((limite) => (
+        <Cartao key={`aberturas-${limite.appId}`}>
+          <View style={styles.rowBetween}>
+            <View style={styles.flex}><Text style={styles.smallMuted}>Contagem de inicializações</Text><Text style={styles.rowTitle}>{apps.find((app) => app.id === limite.appId)?.nome ?? limite.appId}</Text><Text style={styles.smallMuted}>{limite.abertas}/{limite.quantidade} aberturas hoje</Text></View>
+            <TouchableOpacity style={styles.smallAction} onPress={() => void executar(() => api.removerLimiteDeAberturas(limite.appId))}><Text style={styles.smallActionText}>Remover</Text></TouchableOpacity>
+          </View>
+        </Cartao>
+      ))}
+      {limitesDeAberturasWeb.map((limite) => (
+        <Cartao key={`aberturas-${limite.tipo}-${limite.valor}`}>
+          <View style={styles.rowBetween}>
+            <View style={styles.flex}><Text style={styles.smallMuted}>Contagem de acessos</Text><Text style={styles.rowTitle}>{limite.valor}</Text><Text style={styles.smallMuted}>{limite.abertas}/{limite.quantidade} acessos hoje</Text></View>
+            <TouchableOpacity style={styles.smallAction} onPress={() => void executar(() => api.removerLimiteDeAberturasWeb(limite.tipo, limite.valor))}><Text style={styles.smallActionText}>Remover</Text></TouchableOpacity>
+          </View>
+        </Cartao>
+      ))}
+      {(dominiosBloqueados.length > 0 || palavrasChaveBloqueadas.length > 0) && <Cartao titulo="Regras anteriores">
         <Text style={styles.bodyText}>Sites e palavras-chave bloqueados fora das agendas.</Text>
         {dominiosBloqueados.map((dominio) => (
           <View key={`site-${dominio}`} style={styles.globalRuleRow}>
@@ -617,9 +705,9 @@ function TelaFocoQuest() {
           ? <Text style={styles.muted}>Nenhuma regra global salva.</Text>
           : null}
         <Acao titulo="Gerenciar regras" secundario onPress={() => setRotaFluxo('REGRAS_GLOBAIS')} />
-      </Cartao>
-      <Cartao titulo="Limites diários">
-        {metas.length === 0 ? <Text style={styles.muted}>Nenhum limite diário configurado.</Text> : metas.map((meta) => {
+      </Cartao>}
+      {metas.length > 0 && <Cartao>
+        {metas.map((meta) => {
           const app = apps.find((item) => item.id === meta.appId);
           const progresso = Math.min(100, Math.round((meta.minutosUsados / Math.max(1, meta.minutos)) * 100));
           return (
@@ -642,15 +730,8 @@ function TelaFocoQuest() {
             </View>
           );
         })}
-        <Acao titulo="Criar limite de uso" secundario onPress={() => { setMetaEmEdicao(null); setAppsSelecionados([]); setLimiteMinutos('60'); setRotaAnteriorLimite(null); setRotaFluxo('LIMITE'); }} />
-      </Cartao>
-      <Cartao titulo="Proteção do Android">
-        <View style={styles.permissionRow}>
-          <Text style={styles.bodyText}>Serviço de bloqueio</Text>
-          <Tag texto={statusNativo.acessibilidade ? 'Ativo' : 'Pendente'} cor={statusNativo.acessibilidade ? cores.verde : cores.amarelo} />
-        </View>
-        <Acao titulo="Configurar apps e permissões" secundario onPress={() => setRotaFluxo('ANDROID')} />
-      </Cartao>
+      </Cartao>}
+      <Acao titulo="Iniciar foco" onPress={() => setAba('ESTRITO')} />
     </>
   );
 
@@ -735,15 +816,27 @@ function TelaFocoQuest() {
 
   const renderUso = () => (
     <>
-      <Cartao titulo="Foco nesta semana">
-        <Text style={styles.metric}>{semana?.total ?? 0} min</Text>
-        <Text style={styles.muted}>Semana anterior: {semana?.totalAnterior ?? 0} min{semana?.variacaoPercentual !== null && semana?.variacaoPercentual !== undefined ? ` · ${semana.variacaoPercentual}%` : ''}</Text>
-        {semana?.dias.map((dia) => {
+      <View style={styles.pickerTabs}>
+        {([['hoje', 'Dia'], ['semana', 'Semana'], ['tendencia', 'Tendência']] as const).map(([valor, titulo]) => (
+          <TouchableOpacity key={valor} style={[styles.pickerTab, periodoEstatisticas === valor && styles.pickerTabActive]} onPress={() => setPeriodoEstatisticas(valor)} accessibilityRole="button" accessibilityState={{ selected: periodoEstatisticas === valor }}>
+            <Text style={[styles.pickerTabText, periodoEstatisticas === valor && styles.pickerTabTextActive]}>{titulo}</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+      <Cartao titulo={periodoEstatisticas === 'hoje' ? 'Foco hoje' : periodoEstatisticas === 'semana' ? 'Foco nos últimos 7 dias' : 'Foco nas últimas 4 semanas'}>
+        <Text style={styles.metric}>{periodoEstatisticas === 'hoje' ? semana?.dias.at(-1)?.minutos ?? 0 : periodoEstatisticas === 'semana' ? semana?.total ?? 0 : tendencia.reduce((total, item) => total + item.total, 0)} min</Text>
+        {periodoEstatisticas === 'semana' && <Text style={styles.muted}>Semana anterior: {semana?.totalAnterior ?? 0} min{semana?.variacaoPercentual !== null && semana?.variacaoPercentual !== undefined ? ` · ${semana.variacaoPercentual}%` : ''}</Text>}
+        {periodoEstatisticas === 'semana' && semana?.dias.map((dia) => {
           const maximo = Math.max(1, ...semana.dias.map((item) => item.minutos));
           return <View key={dia.dia} style={styles.barRow}><Text style={styles.smallMuted}>{dia.dia.slice(5)}</Text><View style={styles.barTrack}><View style={[styles.barFill, { width: `${Math.max(2, (dia.minutos / maximo) * 100)}%` }]} /></View><Text style={styles.smallMuted}>{dia.minutos}m</Text></View>;
         })}
+        {periodoEstatisticas === 'tendencia' && tendencia.map((item) => {
+          const maximo = Math.max(1, ...tendencia.map((valor) => valor.total));
+          return <View key={item.inicio} style={styles.barRow}><Text style={styles.smallMuted}>{item.inicio.slice(5)}</Text><View style={styles.barTrack}><View style={[styles.barFill, { width: `${(item.total / maximo) * 100}%` }]} /></View><Text style={styles.smallMuted}>{item.total}m</Text></View>;
+        })}
       </Cartao>
-      <Cartao titulo="Uso acompanhado pela API">
+      <Cartao titulo={periodoEstatisticas === 'hoje' ? 'Aplicativos mais usados hoje' : 'Aplicativos mais usados nos últimos 7 dias'}>
+        <Text style={styles.metric}>{usoApps.reduce((total, uso) => total + uso.minutos, 0)} min</Text>
         {usoApps.map((uso) => {
           const app = apps.find((item) => item.id === uso.appId);
           return <View key={uso.appId} style={styles.listRow}><Text style={styles.rowTitle}>{app?.nome ?? uso.nome}</Text><Text style={styles.muted}>{uso.minutos} min</Text></View>;
@@ -787,6 +880,7 @@ function TelaFocoQuest() {
 
   const renderRpg = () => (
     <>
+      <Text style={styles.heroTitle}>Seu herói</Text>
       <Cartao titulo="Personagem">
         <View style={styles.heroCard}>
           <View style={styles.heroPortrait}><PersonagemPixel estagio={personagem?.estagio ?? 'Aprendiz'} equipados={idsEquipados} tamanho={150} /></View>
@@ -804,7 +898,7 @@ function TelaFocoQuest() {
           <View key={item.id} style={styles.wardrobeRow}>
             <View style={styles.wardrobeIcon}><FontAwesomeIcon name={item.espaco === 'CABECA' ? 'user' : item.espaco === 'CAPA' ? 'shield' : 'bolt'} /></View>
             <View style={styles.flex}><Text style={styles.rowTitle}>{item.nome}</Text><Text style={styles.smallMuted}>{item.espaco === 'CABECA' ? 'Cabeça' : item.espaco === 'CAPA' ? 'Capa' : 'Arma'}</Text></View>
-            {item.equipado ? <Tag texto="Equipado" cor={cores.verde} /> : <TouchableOpacity onPress={() => void executar(() => api.equipar(item.id))} style={styles.smallAction}><Text style={styles.smallActionText}>Equipar</Text></TouchableOpacity>}
+            {item.equipado ? <TouchableOpacity onPress={() => void executar(() => api.desequipar(item.id))} style={styles.smallAction}><Text style={styles.smallActionText}>Desequipar</Text></TouchableOpacity> : <TouchableOpacity onPress={() => void executar(() => api.equipar(item.id))} style={styles.smallAction}><Text style={styles.smallActionText}>Equipar</Text></TouchableOpacity>}
           </View>
         ))}
       </Cartao>
@@ -825,6 +919,7 @@ function TelaFocoQuest() {
       <Cartao titulo="Conquistas">
         {conquistas.map((conquista) => <View key={conquista.codigo} style={styles.listRow}><FontAwesomeIcon name={conquista.obtida ? 'trophy' : 'lock'} color={conquista.obtida ? cores.amarelo : cores.suave} /><View style={styles.flex}><Text style={styles.rowTitle}>{conquista.nome}</Text><Text style={styles.smallMuted}>{conquista.descricao}</Text></View></View>)}
       </Cartao>
+      <Acao titulo="Apps e permissões Android" secundario onPress={() => setRotaFluxo('ANDROID')} />
     </>
   );
 
@@ -844,8 +939,12 @@ function TelaFocoQuest() {
         <View style={styles.flex}><Text style={styles.rowTitle}>Limite de uso</Text><Text style={styles.smallMuted}>Defina um limite diário por app.</Text></View>
         <FontAwesomeIcon name="chevronRight" color={cores.suave} />
       </TouchableOpacity>
+      <TouchableOpacity style={styles.choiceCard} onPress={() => { setAppsSelecionados([]); setSitesDaAgenda([]); setPalavrasDaAgenda([]); setQuantidadeAberturas('5'); setRotaFluxo('CONTAGEM'); }}>
+        <View style={styles.choiceIcon}><FontAwesomeIcon name="refresh" /></View>
+        <View style={styles.flex}><Text style={styles.rowTitle}>Contagem de inicializações</Text><Text style={styles.smallMuted}>Defina quantas vezes um aplicativo pode ser aberto por dia.</Text></View>
+        <FontAwesomeIcon name="chevronRight" color={cores.suave} />
+      </TouchableOpacity>
       {[
-        ['refresh', 'Contagem de inicializações'],
         ['mapMarker', 'Localização'],
         ['wifi', 'Wi-Fi'],
       ].map(([icone, titulo]) => (
@@ -951,24 +1050,18 @@ function TelaFocoQuest() {
   const renderRevisao = () => {
     const selecionados = opcoesApps.filter((opcao) => appsSelecionados.includes(opcao.chave));
     const dias = diasSemana.filter((dia) => diasSelecionados.includes(dia.valor)).map((dia) => dia.rotulo).join(' · ');
-    const somenteRegrasGlobais = selecionados.length === 0;
+
     return (
       <>
         <View style={styles.introBlock}>
-          <Text style={styles.heroTitle}>Novo agendamento</Text>
+          <Text style={styles.heroTitle}>{perfilEmEdicao ? 'Editar bloqueio' : 'Novo bloqueio'}</Text>
           <Text style={styles.muted}>Revise as condições e escolha o que será bloqueado.</Text>
         </View>
-        {somenteRegrasGlobais ? (
-          <Cartao titulo="Bloqueios globais">
-            <Text style={styles.bodyText}>Sites e palavras-chave são aplicados globalmente e não precisam de um app selecionado nem de uma agenda.</Text>
-          </Cartao>
-        ) : (
-          <Cartao titulo="Condições">
-            <View style={styles.reviewRow}><Text style={styles.reviewLabel}>Agenda</Text><Text style={styles.rowTitle}>{nomePerfil.trim() || 'Novo bloqueio'}</Text></View>
-            <View style={styles.reviewRow}><Text style={styles.reviewLabel}>Horários</Text><Text style={styles.rowTitle}>{diaInteiro ? 'Dia inteiro' : intervalos.map((faixa) => `${faixa.inicio}–${faixa.fim}`).join(', ')}</Text></View>
-            <View style={styles.reviewRow}><Text style={styles.reviewLabel}>Dias</Text><Text style={styles.rowTitle}>{dias || 'Nenhum dia selecionado'}</Text></View>
-          </Cartao>
-        )}
+        <Cartao titulo="Condições">
+          <View style={styles.reviewRow}><Text style={styles.reviewLabel}>Bloqueio</Text><Text style={styles.rowTitle}>{nomePerfil.trim() || 'Novo bloqueio'}</Text></View>
+          <View style={styles.reviewRow}><Text style={styles.reviewLabel}>Horários</Text><Text style={styles.rowTitle}>{diaInteiro ? 'Dia inteiro' : intervalos.map((faixa) => `${faixa.inicio}–${faixa.fim}`).join(', ')}</Text></View>
+          <View style={styles.reviewRow}><Text style={styles.reviewLabel}>Dias</Text><Text style={styles.rowTitle}>{dias || 'Nenhum dia selecionado'}</Text></View>
+        </Cartao>
         <Cartao titulo="Alvos de bloqueio">
           <TouchableOpacity style={styles.selectionRow} onPress={() => abrirSeletorApps('REVISAO')}>
             <View style={styles.selectionIcon}><FontAwesomeIcon name="thLarge" /></View>
@@ -977,40 +1070,49 @@ function TelaFocoQuest() {
           </TouchableOpacity>
           <TouchableOpacity style={styles.selectionRow} onPress={() => abrirSeletorApps('REVISAO', 'WEBS')}>
             <View style={styles.selectionIcon}><FontAwesomeIcon name="globe" /></View>
-            <View style={styles.flex}><Text style={styles.rowTitle}>Webs · regra global</Text><Text style={styles.smallMuted}>{dominiosBloqueados.length ? `${dominiosBloqueados.length} domínio(s) bloqueado(s)` : 'Adicionar domínios para bloquear'}</Text></View>
+            <View style={styles.flex}><Text style={styles.rowTitle}>Sites</Text><Text style={styles.smallMuted}>{sitesDaAgenda.length ? `${sitesDaAgenda.length} domínio(s) bloqueado(s)` : 'Adicionar domínios para bloquear'}</Text></View>
             <FontAwesomeIcon name="chevronRight" color={cores.suave} />
           </TouchableOpacity>
           <TouchableOpacity style={styles.selectionRow} onPress={() => abrirSeletorApps('REVISAO', 'PALAVRAS')}>
             <View style={styles.selectionIcon}><FontAwesomeIcon name="hashtag" /></View>
-            <View style={styles.flex}><Text style={styles.rowTitle}>Palavras-chave · regra global</Text><Text style={styles.smallMuted}>{palavrasChaveBloqueadas.length ? `${palavrasChaveBloqueadas.length} palavra(s)` : 'Adicionar palavras-chave'}</Text></View>
+            <View style={styles.flex}><Text style={styles.rowTitle}>Palavras-chave</Text><Text style={styles.smallMuted}>{palavrasDaAgenda.length ? `${palavrasDaAgenda.length} palavra(s)` : 'Adicionar palavras-chave'}</Text></View>
             <FontAwesomeIcon name="chevronRight" color={cores.suave} />
           </TouchableOpacity>
         </Cartao>
-        <Acao titulo={somenteRegrasGlobais ? 'Concluir bloqueio' : 'Criar agendamento'} onPress={() => void salvarAgendamento()} />
+        <Acao titulo={perfilEmEdicao ? 'Salvar bloqueio' : 'Criar bloqueio'} onPress={() => void salvarAgendamento()} />
+        {perfilEmEdicao && <Acao titulo="Remover bloqueio" secundario onPress={() => void executar(async () => {
+          await api.removerPerfil(perfilEmEdicao.id);
+          setRotaFluxo(null);
+        })} />}
       </>
     );
   };
 
   const salvarSelecaoDoSeletor = () => {
     setErro('');
-    if (abaSeletor === 'APPS') {
-      setRotaFluxo(rotaAnteriorSeletor);
-      return;
+    if (rotaAnteriorSeletor === 'REGRAS_GLOBAIS') {
+      try {
+        if (!blockerDisponivel || !Blocker) throw new Error('O serviço de bloqueio Android não está disponível.');
+        const mapeamentos = apps.filter((app) => app.pacoteAndroid !== null)
+          .map((app) => ({ pacoteAndroid: app.pacoteAndroid, appId: app.id }));
+        if (!Blocker.configureBlockedKeywords) throw new Error('Atualize o development build Android.');
+        Blocker.configure(API_BASE_URL, JSON.stringify(mapeamentos), JSON.stringify(sitesDaAgenda));
+        Blocker.configureBlockedKeywords(JSON.stringify(palavrasDaAgenda));
+        setDominiosBloqueados(sitesDaAgenda);
+        setPalavrasChaveBloqueadas(palavrasDaAgenda);
+      } catch (e) {
+        setErro(e instanceof Error ? e.message : 'Não foi possível salvar as regras.');
+        return;
+      }
     }
-    try {
-      salvarRegrasGlobaisNativas();
-      setMensagem('Regras salvas neste dispositivo.');
-      setRotaFluxo(rotaAnteriorSeletor);
-    } catch (e) {
-      setErro(e instanceof Error ? e.message : 'Não foi possível salvar as regras.');
-    }
+    setRotaFluxo(rotaAnteriorSeletor);
   };
 
   const renderSeletorApps = () => (
     <>
       <View style={styles.introBlock}>
         <Text style={styles.heroTitle}>Lista de bloqueios</Text>
-        <Text style={styles.muted}>{abaSeletor === 'APPS' ? 'Selecione os apps que entram nesta agenda.' : 'Adicione regras globais de bloqueio.'}</Text>
+        <Text style={styles.muted}>{abaSeletor === 'APPS' ? 'Selecione os apps que entram nesta agenda.' : 'Adicione itens a este bloqueio.'}</Text>
       </View>
       <View style={styles.pickerTabs}>
         {([
@@ -1051,20 +1153,20 @@ function TelaFocoQuest() {
       ) : abaSeletor === 'WEBS' ? (
         <>
           <Cartao titulo="Domínios bloqueados">
-            <Text style={styles.bodyText}>Digite um domínio, como youtube.com. O domínio e seus subdomínios serão bloqueados nos navegadores compatíveis.</Text>
+            <Text style={styles.bodyText}>Digite um domínio, como google.com. O domínio e seus subdomínios serão bloqueados nos navegadores compatíveis.</Text>
             <View style={styles.domainEntry}>
-              <View style={styles.flex}><Campo valor={dominioRascunho} onChangeText={setDominioRascunho} placeholder="youtube.com" /></View>
+              <View style={styles.flex}><Campo valor={dominioRascunho} onChangeText={setDominioRascunho} placeholder="google.com" /></View>
               <TouchableOpacity onPress={adicionarDominio} style={styles.domainAdd}><Text style={styles.domainAddText}>Adicionar</Text></TouchableOpacity>
             </View>
-            {dominiosBloqueados.length === 0 ? <Text style={styles.muted}>Nenhum domínio na lista.</Text> : dominiosBloqueados.map((dominio) => (
+            {sitesDaAgenda.length === 0 ? <Text style={styles.muted}>Nenhum domínio na lista.</Text> : sitesDaAgenda.map((dominio) => (
               <View key={dominio} style={styles.domainRow}>
                 <View style={styles.selectionIcon}><FontAwesomeIcon name="globe" /></View>
                 <Text style={[styles.rowTitle, styles.flex]}>{dominio}</Text>
-              <TouchableOpacity onPress={() => setDominiosBloqueados((atuais) => atuais.filter((item) => item !== dominio))} style={styles.removeButton} accessibilityRole="button" accessibilityLabel={`Remover ${dominio}`}><Text style={styles.removeText}>Remover</Text></TouchableOpacity>
+              <TouchableOpacity onPress={() => setSitesDaAgenda((atuais) => atuais.filter((item) => item !== dominio))} style={styles.removeButton} accessibilityRole="button" accessibilityLabel={`Remover ${dominio}`}><Text style={styles.removeText}>Remover</Text></TouchableOpacity>
               </View>
             ))}
           </Cartao>
-          <View style={styles.notice}><Text style={styles.noticeText}>Essas regras são globais e independentes dos horários das agendas. O serviço consulta apenas o endereço visível na barra do navegador; funciona em Chrome, Samsung Internet, Firefox, Brave, Edge e Opera quando o endereço é exposto pelo Android.</Text></View>
+          <View style={styles.notice}><Text style={styles.noticeText}>As regras seguem os horários deste bloqueio. O serviço consulta apenas o endereço visível na barra do navegador; funciona em Chrome, Samsung Internet, Firefox, Brave, Edge e Opera quando o endereço é exposto pelo Android.</Text></View>
           {!blockerDisponivel ? <View style={styles.notice}><Text style={styles.noticeText}>Instale o development build Android para persistir e aplicar as regras nativas.</Text></View> : null}
         </>
       ) : (
@@ -1074,11 +1176,11 @@ function TelaFocoQuest() {
             <View style={styles.flex}><Campo valor={palavraChaveRascunho} onChangeText={setPalavraChaveRascunho} placeholder="ex.: shorts" /></View>
             <TouchableOpacity onPress={adicionarPalavraChave} style={styles.domainAdd}><Text style={styles.domainAddText}>Adicionar</Text></TouchableOpacity>
           </View>
-          {palavrasChaveBloqueadas.length === 0 ? <Text style={styles.muted}>Nenhuma palavra-chave na lista.</Text> : palavrasChaveBloqueadas.map((palavra) => (
+          {palavrasDaAgenda.length === 0 ? <Text style={styles.muted}>Nenhuma palavra-chave na lista.</Text> : palavrasDaAgenda.map((palavra) => (
             <View key={palavra} style={styles.domainRow}>
               <View style={styles.selectionIcon}><FontAwesomeIcon name="hashtag" /></View>
               <Text style={[styles.rowTitle, styles.flex]}>{palavra}</Text>
-              <TouchableOpacity onPress={() => setPalavrasChaveBloqueadas((atuais) => atuais.filter((item) => item !== palavra))} style={styles.removeButton} accessibilityRole="button" accessibilityLabel={`Remover palavra-chave ${palavra}`}><Text style={styles.removeText}>Remover</Text></TouchableOpacity>
+              <TouchableOpacity onPress={() => setPalavrasDaAgenda((atuais) => atuais.filter((item) => item !== palavra))} style={styles.removeButton} accessibilityRole="button" accessibilityLabel={`Remover palavra-chave ${palavra}`}><Text style={styles.removeText}>Remover</Text></TouchableOpacity>
             </View>
           ))}
           <View style={styles.notice}><Text style={styles.noticeText}>A correspondência é feita somente no endereço que o navegador expõe à acessibilidade do Android.</Text></View>
@@ -1087,7 +1189,7 @@ function TelaFocoQuest() {
         </Cartao>
       )}
       <View style={styles.stickyAction}>
-        <Text style={styles.smallMuted}>{abaSeletor === 'APPS' ? `${appsSelecionados.length} selecionado(s)` : abaSeletor === 'WEBS' ? `${dominiosBloqueados.length} domínio(s)` : `${palavrasChaveBloqueadas.length} palavra(s)`}</Text>
+        <Text style={styles.smallMuted}>{abaSeletor === 'APPS' ? `${appsSelecionados.length} selecionado(s)` : abaSeletor === 'WEBS' ? `${sitesDaAgenda.length} domínio(s)` : `${palavrasDaAgenda.length} palavra(s)`}</Text>
         <Acao titulo={abaSeletor === 'APPS' ? 'Salvar seleção' : 'Salvar regras'} onPress={salvarSelecaoDoSeletor} />
       </View>
     </>
@@ -1128,25 +1230,23 @@ function TelaFocoQuest() {
     );
   };
 
-  const renderPerfil = () => (
+  const renderContagem = () => (
     <>
-      <Cartao titulo="Perfil">
-        <Text style={styles.heroTitle}>{personagem?.estagio ?? 'Aventureiro'} · nível {personagem?.nivel ?? 1}</Text>
-        <View style={styles.rowWrap}><Tag texto={`${personagem?.xpTotal ?? 0} XP`} cor={cores.amarelo} /><Tag texto={`${inventario?.moedas ?? personagem?.moedas ?? 0} moedas`} cor={cores.amarelo} /><Tag texto={`${inventario?.hp ?? personagem?.hp ?? 0} HP`} cor={cores.verde} /></View>
-        <Text style={styles.smallMuted}>XP de hoje: {personagem?.xpHoje ?? 0}/{personagem?.limiteDiarioDeXp ?? 300}</Text>
-      </Cartao>
-      <TouchableOpacity style={styles.choiceCard} onPress={() => setRotaFluxo('JORNADA')}>
-        <View style={styles.choiceIcon}><FontAwesomeIcon name="trophy" color={cores.amarelo} /></View>
-        <View style={styles.flex}><Text style={styles.rowTitle}>Jornada e conquistas</Text><Text style={styles.smallMuted}>Missões, loja e conquistas</Text></View><FontAwesomeIcon name="chevronRight" color={cores.suave} />
+      <View style={styles.introBlock}>
+        <Text style={styles.heroTitle}>Contagem de inicializações</Text>
+        <Text style={styles.muted}>Escolha os aplicativos e quantas vezes podem ser abertos por dia.</Text>
+      </View>
+      <TouchableOpacity style={styles.choiceCard} onPress={() => abrirSeletorApps('CONTAGEM')}>
+        <View style={styles.selectionIcon}><FontAwesomeIcon name="thLarge" /></View>
+        <View style={styles.flex}><Text style={styles.rowTitle}>Aplicativo</Text><Text style={styles.smallMuted}>{opcoesApps.filter((app) => appsSelecionados.includes(app.chave)).map((app) => app.nome).join(', ') || 'Escolher aplicativo'}</Text></View>
+        <FontAwesomeIcon name="chevronRight" color={cores.suave} />
       </TouchableOpacity>
-      <TouchableOpacity style={styles.choiceCard} onPress={() => setRotaFluxo('ANDROID')}>
-        <View style={styles.choiceIcon}><FontAwesomeIcon name="thLarge" /></View>
-        <View style={styles.flex}><Text style={styles.rowTitle}>Apps e permissões</Text><Text style={styles.smallMuted}>Gerenciar integração com Android</Text></View><FontAwesomeIcon name="chevronRight" color={cores.suave} />
-      </TouchableOpacity>
-      <Cartao titulo="Sobre o FocoQuest">
-        <Text style={styles.bodyText}>Acompanhe seu foco, configure bloqueios e avance na sua jornada.</Text>
-        <Text style={styles.smallMuted}>Versão móvel Android</Text>
+      <TouchableOpacity style={styles.selectionRow} onPress={() => abrirSeletorApps('CONTAGEM', 'WEBS')}><View style={styles.selectionIcon}><FontAwesomeIcon name="globe" /></View><View style={styles.flex}><Text style={styles.rowTitle}>Sites</Text><Text style={styles.smallMuted}>{sitesDaAgenda.length} selecionado(s)</Text></View><FontAwesomeIcon name="chevronRight" color={cores.suave} /></TouchableOpacity>
+      <TouchableOpacity style={styles.selectionRow} onPress={() => abrirSeletorApps('CONTAGEM', 'PALAVRAS')}><View style={styles.selectionIcon}><FontAwesomeIcon name="hashtag" /></View><View style={styles.flex}><Text style={styles.rowTitle}>Palavras-chave</Text><Text style={styles.smallMuted}>{palavrasDaAgenda.length} selecionada(s)</Text></View><FontAwesomeIcon name="chevronRight" color={cores.suave} /></TouchableOpacity>
+      <Cartao titulo="Aberturas por dia">
+        <TextInput value={quantidadeAberturas} onChangeText={setQuantidadeAberturas} keyboardType="number-pad" accessibilityLabel="Aberturas por dia" style={styles.durationInput} />
       </Cartao>
+      <Acao titulo="Criar bloqueio" onPress={() => void salvarContagem()} />
     </>
   );
 
@@ -1156,26 +1256,17 @@ function TelaFocoQuest() {
     if (rotaFluxo === 'REVISAO') return renderRevisao();
     if (rotaFluxo === 'ESCOLHER_APPS') return renderSeletorApps();
     if (rotaFluxo === 'LIMITE') return renderLimite();
+    if (rotaFluxo === 'CONTAGEM') return renderContagem();
     if (rotaFluxo === 'ANDROID') return renderBloqueios();
     if (rotaFluxo === 'REGRAS_GLOBAIS') return renderRegrasGlobais();
     return renderRpg();
   };
 
   const tituloAba: Record<Aba, string> = {
-    BLOQUEIO: 'Bloqueio',
-    ESTRITO: 'Modo Estrito',
-    INSIGHTS: 'Insights',
-    PERFIL: 'Perfil',
-  };
-  const tituloRota: Record<RotaFluxo, string> = {
-    NOVO_BLOQUEIO: 'Novo bloqueio',
-    TEMPO_ATIVO: 'Tempo ativo',
-    REVISAO: 'Revisão',
-    ESCOLHER_APPS: 'Apps bloqueados',
-    LIMITE: 'Limite de uso',
-    ANDROID: 'Apps e permissões',
-    JORNADA: 'Jornada',
-    REGRAS_GLOBAIS: 'Bloqueios globais',
+    BLOQUEIO: 'Principal',
+    ESTRITO: 'Foco',
+    INSIGHTS: 'Estatísticas',
+    PERFIL: 'RPG',
   };
   const tela = rotaFluxo
     ? renderFluxo()
@@ -1185,25 +1276,20 @@ function TelaFocoQuest() {
         ? renderFoco()
         : aba === 'INSIGHTS'
           ? renderUso()
-          : renderPerfil();
+          : renderRpg();
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'right', 'bottom', 'left']}>
       <StatusBar barStyle="light-content" />
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <View style={styles.header}>
-          <View style={styles.headerIdentity}>
-            {rotaFluxo ? <TouchableOpacity onPress={voltarFluxo} style={styles.backButton} accessibilityRole="button" accessibilityLabel="Voltar"><FontAwesomeIcon name="angleLeft" size={22} color={cores.texto} /></TouchableOpacity> : null}
-            <View><Text style={styles.brand}>FocoQuest</Text><Text style={styles.headerTitle}>{rotaFluxo ? tituloRota[rotaFluxo] : tituloAba[aba]}</Text></View>
-          </View>
-          {!rotaFluxo ? <TouchableOpacity onPress={() => { void atualizarBase(); atualizarAndroid(); }} style={styles.iconButton} accessibilityRole="button" accessibilityLabel="Atualizar dados"><FontAwesomeIcon name="refresh" size={18} /></TouchableOpacity> : null}
-        </View>
+        {rotaFluxo && <View style={styles.header}>
+          <TouchableOpacity onPress={voltarFluxo} style={styles.backButton} accessibilityRole="button" accessibilityLabel="Voltar"><FontAwesomeIcon name="angleLeft" size={22} color={cores.texto} /></TouchableOpacity>
+        </View>}
         {erro ? <TouchableOpacity onPress={() => setErro('')} style={styles.errorBanner}><Text style={styles.errorText}>{erro}</Text></TouchableOpacity> : null}
         {mensagem ? <TouchableOpacity onPress={() => setMensagem('')} style={styles.successBanner}><Text style={styles.successText}>{mensagem}</Text></TouchableOpacity> : null}
         {carregando && apps.length === 0 ? <View style={styles.loading}><ActivityIndicator color={cores.azul} /><Text style={styles.muted}>Conectando à API…</Text></View> : (
           <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
             {tela}
-            {rotaFluxo === null ? <Text style={styles.apiAddress}>API: {API_BASE_URL}</Text> : null}
           </ScrollView>
         )}
         {!rotaFluxo ? <View style={styles.tabs}>
@@ -1234,6 +1320,7 @@ export default function AppPrincipal() {
 }
 
 const styles = StyleSheet.create({
+  avatarPrincipal: { width: 64, height: 64, alignItems: 'center', justifyContent: 'center' },
   safe: { flex: 1, backgroundColor: cores.fundo },
   fontLoading: { flex: 1, backgroundColor: cores.fundo, alignItems: 'center', justifyContent: 'center' },
   flex: { flex: 1 },

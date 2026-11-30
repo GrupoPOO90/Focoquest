@@ -13,6 +13,7 @@ const glyphs = {
   clock: 0xf017,
   compass: 0xf14e,
   gift: 0xf06b,
+  fire: 0xf06d,
   globe: 0xf0ac,
   hashtag: 0xf292,
   heart: 0xf004,
