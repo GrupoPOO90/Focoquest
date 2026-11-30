@@ -3,12 +3,14 @@ import { ErroDeDominio } from '../comum/erros.js';
 import { Relogio } from '../comum/interfaces.js';
 import { JanelaHorario } from './JanelaHorario.js';
 import { DadosDoPerfil, PerfilDeBloqueio } from './PerfilDeBloqueio.js';
+import type { RegrasWeb } from './RegrasWeb.js';
 import { RepositorioDePerfis } from './RepositorioDePerfis.js';
 
 // O que a tela manda para criar ou editar um perfil.
 export interface EntradaDePerfil {
   nome: string;
   apps: string[];
+  regrasWeb?: RegrasWeb;
   diasDaSemana: number[];
   inicio: string; // 'HH:MM'
   fim: string; // 'HH:MM'
@@ -45,6 +47,7 @@ export class ServicoDePerfis {
       janela,
       true,
       [],
+      entrada.regrasWeb,
     );
     const id = this.perfis.inserir(novo);
     return this.situacao(this.buscarDoUsuario(usuarioId, id));
@@ -57,6 +60,7 @@ export class ServicoDePerfis {
       entrada.apps,
       entrada.diasDaSemana,
       new JanelaHorario(entrada.inicio, entrada.fim),
+      entrada.regrasWeb,
     );
     this.perfis.salvar(perfil);
     return this.situacao(perfil);

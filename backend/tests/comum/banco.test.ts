@@ -18,6 +18,8 @@ describe('Banco — migrations', () => {
       '021_foco_inicio_da_pausa.sql',
       '030_personagem.sql',
       '040_missoes.sql',
+      '050_apps_android.sql',
+      '060_regras_web_agendadas.sql',
     ]);
   });
 });

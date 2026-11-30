@@ -53,6 +53,32 @@ describe('RN05 — /api/perfis-bloqueio', () => {
     expect(resposta.body.erro).toBe('HORARIO_INVALIDO');
   });
 
+  it('persiste regras web de uma agenda de dia inteiro e mantém as regras ao editar com um cliente antigo', async () => {
+    const { app, relogio } = montarApp();
+    const regrasWeb = { sites: ['example.org'], palavras: ['Vídeos curtos'] };
+    const criado = await request(app).post('/api/perfis-bloqueio').send({
+      ...ESTUDO, apps: [], regrasWeb, diasDaSemana: [1], inicio: '00:00', fim: '24:00',
+    });
+    expect(criado.status).toBe(201);
+    expect(criado.body).toMatchObject({ apps: [], regrasWeb, bloqueandoAgora: true });
+
+    const id = criado.body.id;
+    const editado = await request(app).put(`/api/perfis-bloqueio/${id}`).send({ ...ESTUDO, fim: '24:00' });
+    expect(editado.body.regrasWeb).toEqual(regrasWeb);
+
+    relogio.avancarMinutos(14 * 60 + 59);
+    const ultimaHora = await request(app).get('/api/perfis-bloqueio');
+    expect(ultimaHora.body[0]).toMatchObject({ regrasWeb, bloqueandoAgora: true });
+  });
+
+  it('recusa um domínio inválido em regras web', async () => {
+    const resposta = await request(montarApp().app).post('/api/perfis-bloqueio').send({
+      ...ESTUDO, regrasWeb: { sites: ['https://example.org/video'], palavras: [] },
+    });
+    expect(resposta.body.erro).toBe('ENTRADA_INVALIDA');
+    expect(resposta.status).toBe(400);
+  });
+
   it('PUT de perfil inexistente → 404', async () => {
     expect(
       (await request(montarApp().app).put('/api/perfis-bloqueio/99').send(ESTUDO)).status,

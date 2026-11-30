@@ -11,6 +11,14 @@ export function criarRotasDePersonagem(servico: ServicoDePersonagem): Router {
     res.json(servico.consultar(req.usuarioId));
   });
 
+  rotas.post('/personagem/atalho', (req: Request, res: Response) => {
+    const tipo: unknown = req.body?.tipo;
+    if (tipo !== 'moedas' && tipo !== 'xp') {
+      throw new ErroDeDominio('ENTRADA_INVALIDA', 'Informe moedas ou xp.');
+    }
+    res.json(servico.aplicarAtalho(req.usuarioId, tipo));
+  });
+
   return rotas;
 }
 
@@ -36,6 +44,10 @@ export function criarRotasDeLoja(servico: ServicoDeLoja): Router {
 
   rotas.post('/inventario/:itemId/equipar', (req: Request, res: Response) => {
     res.json(servico.equipar(req.usuarioId, String(req.params.itemId)));
+  });
+
+  rotas.post('/inventario/:itemId/desequipar', (req: Request, res: Response) => {
+    res.json(servico.desequipar(req.usuarioId, String(req.params.itemId)));
   });
 
   rotas.post('/inventario/:itemId/usar', (req: Request, res: Response) => {

@@ -17,6 +17,14 @@ export function criarRotasDeMetas(servicoDeMetas: ServicoDeMetas): Router {
     res.json(servicoDeMetas.avisosPendentes(req.usuarioId));
   });
 
+  rotas.post('/limites', (req: Request, res: Response) => {
+    const { apps, minutos } = req.body ?? {};
+    if (!Array.isArray(apps) || !apps.every((app) => typeof app === 'string' && app.length > 0) || typeof minutos !== 'number') {
+      throw new ErroDeDominio('ENTRADA_INVALIDA', 'Informe os apps e os minutos do limite.');
+    }
+    res.status(201).json(servicoDeMetas.definirVarios(req.usuarioId, apps, minutos));
+  });
+
   rotas.put('/limites/:appId', (req: Request, res: Response) => {
     const minutos: unknown = req.body?.minutos;
     if (typeof minutos !== 'number') {

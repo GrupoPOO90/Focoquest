@@ -26,7 +26,7 @@ export class JanelaHorario {
 
   constructor(inicio: string, fim: string) {
     this.minutoInicio = paraMinutos(inicio);
-    this.minutoFim = paraMinutos(fim);
+    this.minutoFim = fim === '24:00' ? 24 * 60 : paraMinutos(fim);
     if (this.minutoInicio === this.minutoFim) {
       throw new ErroDeDominio('HORARIO_INVALIDO', 'O início e o fim não podem ser iguais.');
     }

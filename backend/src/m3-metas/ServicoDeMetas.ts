@@ -38,6 +38,19 @@ export class ServicoDeMetas {
     return this.situacao(limite, diaLocal(this.relogio.agora()));
   }
 
+  definirVarios(usuarioId: number, apps: string[], minutos: number): SituacaoDaMeta[] {
+    if (apps.length === 0 || new Set(apps).size !== apps.length) {
+      throw new ErroDeDominio('ENTRADA_INVALIDA', 'Escolha pelo menos um app, sem repetições.');
+    }
+    if (apps.some((app) => this.limites.buscar(usuarioId, app) !== null)) {
+      throw new ErroDeDominio('ENTRADA_INVALIDA', 'Um dos apps já possui limite diário.');
+    }
+    const limites = apps.map((app) => new LimiteDiario(usuarioId, app, minutos));
+    this.limites.definirVarios(limites);
+    const hoje = diaLocal(this.relogio.agora());
+    return limites.map((limite) => this.situacao(limite, hoje));
+  }
+
   remover(usuarioId: number, appId: string): void {
     if (this.limites.buscar(usuarioId, appId) === null) {
       throw new ErroDeDominio('NAO_ENCONTRADO', 'Este app não tem meta.');

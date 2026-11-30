@@ -38,6 +38,7 @@ export class ServicoDeUsoDeApps {
   private readonly relogio: Relogio;
   private readonly bloqueador: Bloqueador;
   private readonly tentativas: RegistroDeTentativas;
+  private readonly bloqueadorDeEssenciais?: Bloqueador;
 
   constructor(
     apps: RepositorioDeApps,
@@ -45,12 +46,14 @@ export class ServicoDeUsoDeApps {
     relogio: Relogio,
     bloqueador: Bloqueador,
     tentativas: RegistroDeTentativas,
+    bloqueadorDeEssenciais?: Bloqueador,
   ) {
     this.apps = apps;
     this.sessoes = sessoes;
     this.relogio = relogio;
     this.bloqueador = bloqueador;
     this.tentativas = tentativas;
+    this.bloqueadorDeEssenciais = bloqueadorDeEssenciais;
   }
 
   // Cada app do catálogo com a situação dele agora.
@@ -129,12 +132,10 @@ export class ServicoDeUsoDeApps {
     this.sessoes.salvarFim(sessao);
   }
 
-  // RN07: apps essenciais nunca são bloqueados, nem chegam a ser avaliados.
+  // Apps essenciais só passam pela regra de limite diário configurado pelo usuário.
   private decidir(usuarioId: number, app: Aplicativo, agora: Date): DecisaoDeBloqueio {
-    if (app.ehEssencial()) {
-      return { bloqueado: false };
-    }
-    return this.bloqueador.avaliar(usuarioId, app.id, agora);
+    const bloqueador = app.ehEssencial() ? this.bloqueadorDeEssenciais : this.bloqueador;
+    return bloqueador?.avaliar(usuarioId, app.id, agora) ?? { bloqueado: false };
   }
 
   private buscarApp(appId: string): Aplicativo {

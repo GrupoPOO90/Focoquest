@@ -83,6 +83,52 @@ describe('RN09 — avisos de 80%', () => {
 });
 
 describe('RN09 — rotas /limites', () => {
+  it('cria limites para vários apps numa única operação e não sobrescreve limites existentes', async () => {
+    const { app } = montarSistema(SEG_15_00);
+    const criado = await request(app).post('/api/limites').send({ apps: ['telefone', 'youtube'], minutos: 15 });
+    expect(criado.status).toBe(201);
+    expect(criado.body).toHaveLength(2);
+    const conflito = await request(app).post('/api/limites').send({ apps: ['telefone', 'instagram'], minutos: 30 });
+    expect(conflito.status).toBe(400);
+    const limites = await request(app).get('/api/limites');
+    expect(limites.body).toHaveLength(2);
+    expect(limites.body.find((item: { appId: string }) => item.appId === 'telefone').minutos).toBe(15);
+  });
+
+  it('reverte todos os limites quando um app não existe', async () => {
+    const { app } = montarSistema(SEG_15_00);
+    const resposta = await request(app).post('/api/limites').send({ apps: ['telefone', 'inexistente'], minutos: 15 });
+    expect(resposta.status).toBe(404);
+    expect((await request(app).get('/api/limites')).body).toHaveLength(0);
+  });
+  it('aplica um limite diário a um app essencial mesmo quando ele é isento da agenda', async () => {
+    const { app, relogio } = montarSistema(SEG_15_00);
+    const agenda = await request(app).post('/api/perfis-bloqueio').send({
+      nome: 'Tarde',
+      apps: ['telefone'],
+      diasDaSemana: [1],
+      inicio: '14:00',
+      fim: '17:00',
+    });
+    expect(agenda.status).toBe(201);
+    expect(agenda.body.bloqueandoAgora).toBe(true);
+
+    const limite = await request(app).put('/api/limites/telefone').send({ minutos: 10 });
+    expect(limite.status).toBe(200);
+    const aberto = await request(app).post('/api/apps/telefone/abrir');
+    expect(aberto.status).toBe(200);
+    expect(aberto.body.minutosRestantes).toBe(10);
+
+    relogio.avancarMinutos(10);
+    const apps = await request(app).get('/api/apps');
+    expect(apps.body).toContainEqual(expect.objectContaining({
+      id: 'telefone', bloqueado: true, motivo: 'META',
+    }));
+    const tentativa = await request(app).post('/api/apps/telefone/abrir');
+    expect(tentativa.status).toBe(423);
+    expect(tentativa.body.motivo).toBe('META');
+  });
+
   it('PUT define, GET lista, DELETE remove (204) e de novo → 404', async () => {
     const { app } = montarSistema(SEG_15_00);
     const definido = await request(app).put('/api/limites/youtube').send({ minutos: 45 });

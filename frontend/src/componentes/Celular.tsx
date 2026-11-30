@@ -3,14 +3,14 @@ import type { ReactNode } from 'react';
 import { IconeFontAwesome, type NomeDoIcone } from './IconeFontAwesome';
 import { horaLocal } from '../relogio';
 
-export type Aba = 'principal' | 'foco' | 'bloqueios' | 'estatisticas' | 'rpg';
+export type Aba = 'principal' | 'foco' | 'estatisticas' | 'rpg' | 'simulacao';
 
 const ABAS: { id: Aba; rotulo: string; icone: NomeDoIcone }[] = [
-  { id: 'principal', rotulo: 'Principal', icone: 'home' },
+  { id: 'principal', rotulo: 'Principal', icone: 'shield' },
   { id: 'foco', rotulo: 'Foco', icone: 'clock' },
-  { id: 'bloqueios', rotulo: 'Bloqueios', icone: 'shield' },
   { id: 'estatisticas', rotulo: 'Estatísticas', icone: 'barChart' },
   { id: 'rpg', rotulo: 'RPG', icone: 'gamepad' },
+  { id: 'simulacao', rotulo: 'Simulação', icone: 'thLarge' },
 ];
 
 interface Props {
@@ -34,7 +34,7 @@ export function Celular({ agora, demo, aba, aoTrocarAba, mostrarAbas, children }
           <span className="bateria" />
         </span>
       </div>
-      <div className="conteudo">{children}</div>
+      <div className="conteudo" key={aba}>{children}</div>
       {mostrarAbas && (
         <nav className="abas">
           {ABAS.map((item) => (

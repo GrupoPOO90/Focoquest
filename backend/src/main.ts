@@ -133,6 +133,8 @@ const servicoDePausaConsciente = new ServicoDePausaConsciente(
   new PausaConsciente(),
 );
 const bloqueador = new BloqueioComLiberacao(bloqueadorComposto, repositorioDeTentativas);
+const repositorioDeLimites = new RepositorioDeLimites(banco);
+const bloqueioPorLimite = new BloqueioPorLimite(repositorioDeLimites, consultaDeUso);
 rotas.push(criarRotasDeTentativas(servicoDePausaConsciente));
 
 // ---------- M1 — Lucas: uso de apps (depois do M2, porque pergunta ao bloqueador) ----------
@@ -142,6 +144,7 @@ const servicoDeUso = new ServicoDeUsoDeApps(
   relogio,
   bloqueador,
   servicoDePausaConsciente,
+  new BloqueioComLiberacao(bloqueioPorLimite, repositorioDeTentativas),
 );
 rotas.push(criarRotasDeUso(servicoDeUso));
 
@@ -165,9 +168,8 @@ const servicoDeAlarmes = new ServicoDeAlarmes(
 rotas.push(criarRotasDeAlarmes(servicoDeAlarmes));
 
 // ---------- M3 — Vitória: metas diárias, tempo de foco e streak ----------
-const repositorioDeLimites = new RepositorioDeLimites(banco);
 // RN07/RN09: a meta entra no composto do M2 como mais um Bloqueador.
-bloqueadorComposto.adicionar(new BloqueioPorLimite(repositorioDeLimites, consultaDeUso));
+bloqueadorComposto.adicionar(bloqueioPorLimite);
 const servicoDeMetas = new ServicoDeMetas(repositorioDeLimites, consultaDeUso, relogio);
 rotas.push(criarRotasDeMetas(servicoDeMetas));
 // RN11: durante o FOCO, os apps de distração ficam bloqueados.

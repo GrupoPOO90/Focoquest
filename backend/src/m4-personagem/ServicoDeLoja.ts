@@ -58,10 +58,21 @@ export class ServicoDeLoja {
   }
 
   equipar(usuarioId: number, itemId: string): ResultadoDaLoja {
-    const inventario = this.inventarios.carregar(usuarioId);
-    inventario.equipar(itemId);
-    this.inventarios.salvar(inventario);
-    return this.resultado(this.personagens.carregar(usuarioId), inventario);
+    return this.banco.transaction(() => {
+      const inventario = this.inventarios.carregar(usuarioId);
+      inventario.equipar(itemId);
+      this.inventarios.salvar(inventario);
+      return this.resultado(this.personagens.carregar(usuarioId), inventario);
+    })();
+  }
+
+  desequipar(usuarioId: number, itemId: string): ResultadoDaLoja {
+    return this.banco.transaction(() => {
+      const inventario = this.inventarios.carregar(usuarioId);
+      inventario.desequipar(itemId);
+      this.inventarios.salvar(inventario);
+      return this.resultado(this.personagens.carregar(usuarioId), inventario);
+    })();
   }
 
   // RN16: a poção recupera 30 HP; personagem e inventário mudam juntos.

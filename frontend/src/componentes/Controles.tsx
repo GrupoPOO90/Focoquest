@@ -12,6 +12,7 @@ export function Interruptor({
 }) {
   return (
     <button
+      type="button"
       role="switch"
       aria-checked={ligado}
       aria-label={rotulo}
@@ -38,6 +39,7 @@ export function Segmentos<T extends string>({
         <button
           key={opcao.valor}
           className={opcao.valor === valor ? 'segmento ativo' : 'segmento'}
+          aria-pressed={opcao.valor === valor}
           onClick={() => aoMudar(opcao.valor)}
         >
           {opcao.rotulo}
@@ -57,16 +59,17 @@ export function Chip({
   children: ReactNode;
 }) {
   return (
-    <button className={ativo ? 'chip ativo' : 'chip'} onClick={aoClicar}>
+    <button className={ativo ? 'chip ativo' : 'chip'} aria-pressed={ativo} onClick={aoClicar}>
       {children}
     </button>
   );
 }
 
-export function TituloDeSecao({ children, acao }: { children: ReactNode; acao?: ReactNode }) {
+export function TituloDeSecao({ children, acao, nivel = 2 }: { children: ReactNode; acao?: ReactNode; nivel?: 2 | 3 }) {
+  const Titulo = nivel === 3 ? 'h3' : 'h2';
   return (
     <div className="titulo-secao">
-      <h2>{children}</h2>
+      <Titulo>{children}</Titulo>
       {acao}
     </div>
   );

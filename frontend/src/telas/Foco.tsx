@@ -2,6 +2,7 @@
 // O timer usa inicio e fimPrevisto da API e a hora simulada, então anda junto com o relógio de demo.
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
+import { IconeDeApp } from '../componentes/IconeDeApp';
 import { cronometro } from '../relogio';
 import { useDados, type PropsDeTela } from '../contexto';
 import { cores } from '../tema';
@@ -162,8 +163,8 @@ export function Foco({ agora, versao, recarregar, avisar, mostrarErro, apps }: P
         ) : (
           <div className="mini-apps">
             {bloqueadosAgora.map((app) => (
-              <span key={app.id} className={`mini-app categoria-${app.categoria.toLowerCase()}`} title={app.nome}>
-                {app.icone}
+              <span key={app.id} className={`mini-app categoria-${app.categoria.toLowerCase()}`} title={app.nome} role="img" aria-label={app.nome}>
+                <IconeDeApp app={app} />
               </span>
             ))}
           </div>

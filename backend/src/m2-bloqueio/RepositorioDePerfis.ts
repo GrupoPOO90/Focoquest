@@ -12,6 +12,7 @@ interface LinhaDePerfil {
   fim: string;
   dias_semana: string; // '1,2,3,4,5'
   ativo: number; // 0 ou 1
+  regras_web: string;
 }
 
 interface LinhaDePausa {
@@ -19,7 +20,7 @@ interface LinhaDePausa {
   fim: string;
 }
 
-const COLUNAS = 'id, usuario_id, nome, inicio, fim, dias_semana, ativo';
+const COLUNAS = 'id, usuario_id, nome, inicio, fim, dias_semana, ativo, regras_web';
 
 export class RepositorioDePerfis {
   private readonly banco: Banco;
@@ -48,8 +49,8 @@ export class RepositorioDePerfis {
     const gravar = this.banco.transaction(() => {
       const resultado = this.banco
         .prepare(
-          `INSERT INTO perfis_bloqueio (usuario_id, nome, inicio, fim, dias_semana, ativo)
-           VALUES (?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO perfis_bloqueio (usuario_id, nome, inicio, fim, dias_semana, ativo, regras_web)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           perfil.usuarioId,
@@ -58,6 +59,7 @@ export class RepositorioDePerfis {
           dados.fim,
           dados.diasDaSemana.join(','),
           dados.ativo ? 1 : 0,
+          JSON.stringify(dados.regrasWeb),
         );
       const id = Number(resultado.lastInsertRowid);
       this.gravarApps(id, dados.apps);
@@ -76,7 +78,7 @@ export class RepositorioDePerfis {
     const gravar = this.banco.transaction(() => {
       this.banco
         .prepare(
-          `UPDATE perfis_bloqueio SET nome = ?, inicio = ?, fim = ?, dias_semana = ?, ativo = ?
+          `UPDATE perfis_bloqueio SET nome = ?, inicio = ?, fim = ?, dias_semana = ?, ativo = ?, regras_web = ?
            WHERE id = ?`,
         )
         .run(
@@ -85,6 +87,7 @@ export class RepositorioDePerfis {
           dados.fim,
           dados.diasDaSemana.join(','),
           dados.ativo ? 1 : 0,
+          JSON.stringify(dados.regrasWeb),
           dados.id,
         );
       this.banco.prepare('DELETE FROM perfil_bloqueio_apps WHERE perfil_id = ?').run(dados.id);
@@ -134,6 +137,7 @@ export class RepositorioDePerfis {
       new JanelaHorario(linha.inicio, linha.fim),
       linha.ativo === 1,
       pausas.map((p) => ({ inicio: new Date(p.inicio), fim: new Date(p.fim) })),
+      JSON.parse(linha.regras_web),
     );
   }
 }

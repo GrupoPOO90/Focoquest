@@ -28,6 +28,11 @@ export class ServicoDePersonagem implements LeituraDoPersonagem {
     return this.personagens.carregar(usuarioId).nivel();
   }
 
+  aplicarAtalho(usuarioId: number, tipo: 'moedas' | 'xp'): SituacaoDoPersonagem {
+    this.personagens.adicionarAtalho(usuarioId, tipo);
+    return this.consultar(usuarioId);
+  }
+
   consultar(usuarioId: number): SituacaoDoPersonagem {
     const personagem = this.personagens.carregar(usuarioId);
     const dados = personagem.dados();

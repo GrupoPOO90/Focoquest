@@ -17,6 +17,19 @@ const glifos = {
   leaf: 0xf06c,
   fileText: 0xf15c,
   check: 0xf00c,
+  globe: 0xf0ac,
+  hashtag: 0xf292,
+  instagram: 0xf16d,
+  youtube: 0xf16a,
+  music: 0xf001,
+  book: 0xf02d,
+  graduationCap: 0xf19d,
+  phone: 0xf095,
+  comment: 0xf075,
+  cloud: 0xf0c2,
+  thLarge: 0xf009,
+  chevronRight: 0xf054,
+  chevronDown: 0xf078,
 } as const;
 
 export type NomeDoIcone = keyof typeof glifos;

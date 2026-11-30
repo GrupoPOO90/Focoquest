@@ -1,53 +1,56 @@
-// Tela Bloqueios: perfis agendados (M2, RN05/RN06) e metas diárias por app (M3, RN09).
 import { useState } from 'react';
 import { api } from '../api';
-import { Chip, Interruptor, TituloDeSecao } from '../componentes/Controles';
+import { Chip, Interruptor } from '../componentes/Controles';
+import { IconeDeApp } from '../componentes/IconeDeApp';
+import { IconeFontAwesome } from '../componentes/IconeFontAwesome';
 import { useDados, type PropsDeTela } from '../contexto';
 import { horaLocal } from '../relogio';
-import type { EntradaDePerfil, MetaDiaria, PerfilDeBloqueio, SituacaoDoApp } from '../tipos';
+import type { MetaDiaria, PerfilDeBloqueio, SituacaoDoApp } from '../tipos';
 
 const PAUSAS_POR_DIA = 3;
-const DIAS = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S']; // 0 = domingo
 const NOMES_DOS_DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 
-export function Bloqueios(props: PropsDeTela) {
-  const { versao, mostrarErro } = props;
-  const perfis = useDados(() => api.perfis(), [versao], mostrarErro);
-  const metas = useDados(() => api.metas(), [versao], mostrarErro);
-  const [editando, setEditando] = useState<PerfilDeBloqueio | 'novo' | null>(null);
+export type EdicaoDeBloqueio = PerfilDeBloqueio | 'novo';
 
-  if (editando !== null) {
-    return (
-      <EditorDePerfil
-        {...props}
-        perfil={editando === 'novo' ? null : editando}
-        aoFechar={() => setEditando(null)}
-      />
-    );
-  }
+interface Props extends PropsDeTela {
+  aoEditarBloqueio: (bloqueio: EdicaoDeBloqueio) => void;
+}
+
+export function Bloqueios({ aoEditarBloqueio, ...props }: Props) {
+  const { versao, mostrarErro } = props;
+  const minuto = Math.floor(props.agora / 60_000);
+  const perfis = useDados(() => api.perfis(), [versao, minuto], mostrarErro);
+  const metas = useDados(() => api.metas(), [versao], mostrarErro);
 
   return (
-    <div className="tela">
-      <h1>Bloqueios</h1>
-
-      <TituloDeSecao acao={<button className="link" onClick={() => setEditando('novo')}>+ Novo perfil</button>}>
-        Perfis
-      </TituloDeSecao>
-      {perfis === null && <p className="texto-suave">Carregando…</p>}
+    <section className="conteudo-secao-bloqueio" aria-labelledby="titulo-bloqueio">
+      <div className="titulo-secao">
+        <h2 id="titulo-bloqueio" className="titulo-bloqueio"><IconeFontAwesome nome="shield" tamanho={20} /> Bloqueios</h2>
+        <button className="botao-secundario destaque" onClick={() => aoEditarBloqueio('novo')}>+ Adicionar</button>
+      </div>
+      {(perfis === null || metas === null) && <p className="vazio">Carregando…</p>}
+      {perfis?.length === 0 && metas?.length === 0 && <p className="vazio">Nenhum bloqueio configurado.</p>}
       {perfis?.map((perfil) => (
-        <CartaoDePerfil key={perfil.id} perfil={perfil} {...props} aoEditar={() => setEditando(perfil)} />
+        <CartaoDePerfil key={perfil.id} perfil={perfil} {...props} aoEditar={() => aoEditarBloqueio(perfil)} />
       ))}
-
-      <TituloDeSecao>Metas diárias</TituloDeSecao>
-      {metas === null && <p className="texto-suave">Carregando…</p>}
       {metas?.map((meta) => <CartaoDeMeta key={meta.appId} meta={meta} {...props} />)}
-      {metas && <NovaMeta metas={metas} {...props} />}
-    </div>
+    </section>
+  );
+}
+
+export function LimitesDiarios(props: PropsDeTela) {
+  const metas = useDados(() => api.metas(), [props.versao], props.mostrarErro);
+  if (metas === null) return <p className="vazio">Carregando…</p>;
+  return (
+    <>
+      {metas.map((meta) => <CartaoDeMeta key={meta.appId} meta={meta} {...props} />)}
+      <NovaMeta metas={metas} {...props} />
+    </>
   );
 }
 
 // "1,2,3,4,5" → "Seg a Sex"; todos → "Todos os dias".
-function textoDosDias(dias: number[]): string {
+export function textoDosDias(dias: number[]): string {
   const ordenados = [...dias].sort();
   if (ordenados.length === 7) return 'Todos os dias';
   if (ordenados.join(',') === '1,2,3,4,5') return 'Seg a Sex';
@@ -79,16 +82,17 @@ function CartaoDePerfil({
 
   return (
     <div className="cartao perfil">
+      <span className="tipo-bloqueio"><IconeFontAwesome nome="clock" /> Horário</span>
       <div className="perfil-topo">
         <div>
           <strong>{perfil.nome}</strong>
           <span className="texto-suave">
-            {textoDosDias(perfil.diasDaSemana)} · {perfil.inicio}–{perfil.fim}
+            {textoDosDias(perfil.diasDaSemana)} · {perfil.inicio === '00:00' && perfil.fim === '24:00' ? 'Dia inteiro' : `${perfil.inicio}–${perfil.fim}`}
           </span>
         </div>
         <Interruptor
           ligado={perfil.ativo}
-          rotulo={`Perfil ${perfil.nome}`}
+          rotulo={`Bloqueio ${perfil.nome}`}
           aoMudar={(ativo) => acao(() => api.definirPerfilAtivo(perfil.id, ativo))}
         />
       </div>
@@ -99,10 +103,30 @@ function CartaoDePerfil({
         ) : (
           perfil.bloqueandoAgora && <span className="selo-texto bloqueio">Ativo agora</span>
         )}
-        <span className="perfil-apps">
-          {perfil.apps.map((id) => apps.find((app) => app.id === id)?.icone ?? id).join(' · ')}
-        </span>
+        <div className="mini-apps perfil-apps">
+          {perfil.apps.map((id) => {
+            const app = apps.find((item) => item.id === id);
+            return (
+              <span
+                key={id}
+                className={app ? `mini-app categoria-${app.categoria.toLowerCase()}` : 'mini-app'}
+                title={app?.nome ?? id}
+                aria-label={app?.nome ?? id}
+                role="img"
+              >
+                {app ? <IconeDeApp app={app} /> : id}
+              </span>
+            );
+          })}
+        </div>
       </div>
+
+      {((perfil.regrasWeb?.sites.length ?? 0) > 0 || (perfil.regrasWeb?.palavras.length ?? 0) > 0) && (
+        <div className="resumo-regras-agenda texto-suave">
+          {perfil.regrasWeb.sites.length > 0 && <span><IconeFontAwesome nome="globe" /> {perfil.regrasWeb.sites.length} {perfil.regrasWeb.sites.length === 1 ? 'site' : 'sites'}</span>}
+          {perfil.regrasWeb.palavras.length > 0 && <span><IconeFontAwesome nome="hashtag" /> {perfil.regrasWeb.palavras.length} {perfil.regrasWeb.palavras.length === 1 ? 'palavra-chave' : 'palavras-chave'}</span>}
+        </div>
+      )}
 
       {pausando ? (
         <div className="perfil-pausa">
@@ -143,120 +167,6 @@ function CartaoDePerfil({
   );
 }
 
-function EditorDePerfil({
-  perfil,
-  apps,
-  recarregar,
-  avisar,
-  mostrarErro,
-  aoFechar,
-}: PropsDeTela & { perfil: PerfilDeBloqueio | null; aoFechar: () => void }) {
-  const [entrada, setEntrada] = useState<EntradaDePerfil>(
-    perfil
-      ? { nome: perfil.nome, apps: perfil.apps, diasDaSemana: perfil.diasDaSemana, inicio: perfil.inicio, fim: perfil.fim }
-      : { nome: '', apps: [], diasDaSemana: [1, 2, 3, 4, 5], inicio: '09:00', fim: '12:00' },
-  );
-  const bloqueaveis = apps.filter((app) => app.categoria !== 'ESSENCIAL');
-
-  function alternar(lista: string[] | number[], item: string | number) {
-    const valores = lista as (string | number)[];
-    return valores.includes(item) ? valores.filter((v) => v !== item) : [...valores, item];
-  }
-
-  async function salvar() {
-    try {
-      if (perfil) {
-        await api.editarPerfil(perfil.id, entrada);
-      } else {
-        await api.criarPerfil(entrada);
-      }
-      avisar(`Perfil ${entrada.nome} salvo`, 'sucesso');
-      recarregar();
-      aoFechar();
-    } catch (erro) {
-      mostrarErro(erro);
-    }
-  }
-
-  async function remover() {
-    if (!perfil) return;
-    try {
-      await api.removerPerfil(perfil.id);
-      avisar(`Perfil ${perfil.nome} removido`, 'sucesso');
-      recarregar();
-      aoFechar();
-    } catch (erro) {
-      mostrarErro(erro);
-    }
-  }
-
-  return (
-    <div className="tela">
-      <div className="titulo-secao">
-        <button className="link" onClick={aoFechar}>
-          ‹ Voltar
-        </button>
-      </div>
-      <h1>{perfil ? 'Editar perfil' : 'Novo perfil'}</h1>
-
-      <label className="campo">
-        <span>Nome</span>
-        <input value={entrada.nome} onChange={(e) => setEntrada({ ...entrada, nome: e.target.value })} placeholder="Ex.: Estudo" />
-      </label>
-
-      <div className="campo">
-        <span>Dias</span>
-        <div className="linha-chips">
-          {DIAS.map((letra, dia) => (
-            <Chip
-              key={dia}
-              ativo={entrada.diasDaSemana.includes(dia)}
-              aoClicar={() => setEntrada({ ...entrada, diasDaSemana: alternar(entrada.diasDaSemana, dia) as number[] })}
-            >
-              {letra}
-            </Chip>
-          ))}
-        </div>
-      </div>
-
-      <div className="linha-campos">
-        <label className="campo">
-          <span>Início</span>
-          <input type="time" value={entrada.inicio} onChange={(e) => setEntrada({ ...entrada, inicio: e.target.value })} />
-        </label>
-        <label className="campo">
-          <span>Fim</span>
-          <input type="time" value={entrada.fim} onChange={(e) => setEntrada({ ...entrada, fim: e.target.value })} />
-        </label>
-      </div>
-
-      <div className="campo">
-        <span>Apps bloqueados</span>
-        <div className="linha-chips">
-          {bloqueaveis.map((app) => (
-            <Chip
-              key={app.id}
-              ativo={entrada.apps.includes(app.id)}
-              aoClicar={() => setEntrada({ ...entrada, apps: alternar(entrada.apps, app.id) as string[] })}
-            >
-              {app.nome}
-            </Chip>
-          ))}
-        </div>
-      </div>
-
-      <button className="botao-principal" onClick={salvar}>
-        Salvar
-      </button>
-      {perfil && (
-        <button className="botao-perigo" onClick={remover}>
-          Remover perfil
-        </button>
-      )}
-    </div>
-  );
-}
-
 const COR_DO_STATUS: Record<MetaDiaria['status'], string> = {
   OK: 'var(--sucesso)',
   AVISO: 'var(--aviso)',
@@ -265,7 +175,8 @@ const COR_DO_STATUS: Record<MetaDiaria['status'], string> = {
 
 function CartaoDeMeta({ meta, apps, recarregar, avisar, mostrarErro }: PropsDeTela & { meta: MetaDiaria }) {
   const [editando, setEditando] = useState(false);
-  const nome = apps.find((app) => app.id === meta.appId)?.nome ?? meta.appId;
+  const app = apps.find((item) => item.id === meta.appId);
+  const nome = app?.nome ?? meta.appId;
   const porcentagem = Math.min(100, (meta.minutosUsados / meta.minutos) * 100);
 
   async function remover() {
@@ -280,8 +191,12 @@ function CartaoDeMeta({ meta, apps, recarregar, avisar, mostrarErro }: PropsDeTe
 
   return (
     <div className="cartao meta">
+      <span className="tipo-bloqueio"><IconeFontAwesome nome="hourglass" /> Limite diário</span>
       <div className="meta-topo">
-        <strong>{nome}</strong>
+        <strong className="meta-app">
+          {app && <IconeDeApp app={app} />}
+          {nome}
+        </strong>
         <span className="meta-valor" style={{ color: COR_DO_STATUS[meta.status] }}>
           {meta.minutosUsados}/{meta.minutos} min
         </span>
@@ -319,9 +234,7 @@ function CartaoDeMeta({ meta, apps, recarregar, avisar, mostrarErro }: PropsDeTe
 }
 
 function NovaMeta({ metas, apps, recarregar, avisar, mostrarErro }: PropsDeTela & { metas: MetaDiaria[] }) {
-  const semMeta = apps.filter(
-    (app) => app.categoria !== 'ESSENCIAL' && !metas.some((meta) => meta.appId === app.id),
-  );
+  const semMeta = apps.filter((app) => !metas.some((meta) => meta.appId === app.id));
   const [appId, setAppId] = useState('');
   if (semMeta.length === 0) return null;
   const escolhido: SituacaoDoApp | undefined = semMeta.find((app) => app.id === appId);
@@ -329,7 +242,7 @@ function NovaMeta({ metas, apps, recarregar, avisar, mostrarErro }: PropsDeTela 
   return (
     <div className="cartao meta nova-meta">
       <label className="campo">
-        <span>Nova meta</span>
+        <span>Novo limite</span>
         <select value={appId} onChange={(e) => setAppId(e.target.value)}>
           <option value="">Escolha um app…</option>
           {semMeta.map((app) => (

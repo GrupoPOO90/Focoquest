@@ -60,4 +60,15 @@ export class RepositorioDePersonagens {
         dados.usuarioId,
       );
   }
+
+  adicionarAtalho(usuarioId: number, tipo: 'moedas' | 'xp'): void {
+    this.banco.transaction(() => {
+      this.carregar(usuarioId);
+      if (tipo === 'moedas') {
+        this.banco.prepare('UPDATE personagens SET moedas = moedas + 10 WHERE usuario_id = ?').run(usuarioId);
+      } else {
+        this.banco.prepare('UPDATE personagens SET xp_total = xp_total + 100 WHERE usuario_id = ?').run(usuarioId);
+      }
+    })();
+  }
 }

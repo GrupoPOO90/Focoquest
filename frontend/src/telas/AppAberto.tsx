@@ -1,5 +1,6 @@
 // Tela App aberto: o app fictício, com cronômetro de uso e o que resta da meta de hoje.
 import { useState } from 'react';
+import { IconeDeApp } from '../componentes/IconeDeApp';
 import { cronometro } from '../relogio';
 import type { SituacaoDoApp } from '../tipos';
 
@@ -28,7 +29,7 @@ export function AppAberto({ app, agora, abertoEm, minutosRestantes, aoFechar }: 
 
   return (
     <div className="tela tela-app-aberto">
-      <div className={`app-aberto-icone categoria-${app.categoria.toLowerCase()}`}>{app.icone}</div>
+      <div className={`app-aberto-icone categoria-${app.categoria.toLowerCase()}`}><IconeDeApp app={app} /></div>
       <h1>{app.nome}</h1>
       <p className="texto-suave">App fictício do celular simulado</p>
 

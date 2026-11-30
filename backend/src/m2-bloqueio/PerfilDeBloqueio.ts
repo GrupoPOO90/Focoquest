@@ -2,6 +2,7 @@
 import { diaDaSemana, diaLocal, inicioDoDia } from '../comum/datas.js';
 import { ErroDeDominio } from '../comum/erros.js';
 import { JanelaHorario } from './JanelaHorario.js';
+import { type RegrasWeb } from './RegrasWeb.js';
 
 // D20: durações permitidas e limite de pausas por dia, por perfil.
 export const DURACOES_DE_PAUSA = [5, 15, 30];
@@ -19,6 +20,7 @@ export interface DadosDoPerfil {
   id: number;
   nome: string;
   apps: string[];
+  regrasWeb: RegrasWeb;
   diasDaSemana: number[];
   inicio: string;
   fim: string;
@@ -30,6 +32,7 @@ export class PerfilDeBloqueio {
   readonly usuarioId: number;
   private nome: string;
   private apps: string[];
+  private regrasWeb: RegrasWeb;
   private diasDaSemana: number[]; // 0 = domingo ... 6 = sábado
   private janela: JanelaHorario;
   private ativo: boolean;
@@ -44,22 +47,28 @@ export class PerfilDeBloqueio {
     janela: JanelaHorario,
     ativo: boolean,
     pausas: Pausa[],
+    regrasWeb: RegrasWeb = { sites: [], palavras: [] },
   ) {
     this.id = id;
     this.usuarioId = usuarioId;
     this.nome = validarNome(nome);
-    this.apps = validarApps(apps);
+    this.apps = validarAlvos(apps, regrasWeb);
+    this.regrasWeb = regrasWeb;
     this.diasDaSemana = validarDias(diasDaSemana);
     this.janela = janela;
     this.ativo = ativo;
     this.pausas = pausas;
   }
 
-  editar(nome: string, apps: string[], diasDaSemana: number[], janela: JanelaHorario): void {
-    this.nome = validarNome(nome);
-    this.apps = validarApps(apps);
-    this.diasDaSemana = validarDias(diasDaSemana);
+  editar(nome: string, apps: string[], diasDaSemana: number[], janela: JanelaHorario, regrasWeb = this.regrasWeb): void {
+    const nomeValidado = validarNome(nome);
+    const appsValidados = validarAlvos(apps, regrasWeb);
+    const diasValidados = validarDias(diasDaSemana);
+    this.nome = nomeValidado;
+    this.apps = appsValidados;
+    this.diasDaSemana = diasValidados;
     this.janela = janela;
+    this.regrasWeb = regrasWeb;
   }
 
   definirAtivo(ativo: boolean): void {
@@ -136,6 +145,7 @@ export class PerfilDeBloqueio {
       id: this.id,
       nome: this.nome,
       apps: [...this.apps],
+      regrasWeb: { sites: [...this.regrasWeb.sites], palavras: [...this.regrasWeb.palavras] },
       diasDaSemana: [...this.diasDaSemana],
       inicio: this.janela.inicio,
       fim: this.janela.fim,
@@ -152,9 +162,9 @@ function validarNome(nome: string): string {
   return limpo;
 }
 
-function validarApps(apps: string[]): string[] {
-  if (apps.length === 0) {
-    throw new ErroDeDominio('ENTRADA_INVALIDA', 'Escolha pelo menos um app para bloquear.');
+function validarAlvos(apps: string[], regrasWeb: RegrasWeb): string[] {
+  if (apps.length === 0 && regrasWeb.sites.length === 0 && regrasWeb.palavras.length === 0) {
+    throw new ErroDeDominio('ENTRADA_INVALIDA', 'Escolha pelo menos um app, site ou palavra-chave para bloquear.');
   }
   return [...new Set(apps)];
 }

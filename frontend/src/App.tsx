@@ -8,17 +8,23 @@ import { Celular, type Aba } from './componentes/Celular';
 import { agoraSimulado, useAgora } from './relogio';
 import { AppAberto } from './telas/AppAberto';
 import type { PropsDeTela } from './contexto';
-import { Bloqueios } from './telas/Bloqueios';
 import { Estatisticas } from './telas/Estatisticas';
 import { Foco } from './telas/Foco';
+import { FluxoDeBloqueio } from './telas/FluxoDeBloqueio';
+import type { EdicaoDeBloqueio } from './telas/Bloqueios';
+import { Navegador } from './telas/Navegador';
 import { PausaConsciente } from './telas/PausaConsciente';
 import { Principal } from './telas/Principal';
 import { Rpg } from './telas/Rpg';
+import { Simulacao } from './telas/Simulacao';
 import type { Alarme, Conquista, Missao, MotivoDeBloqueio, Personagem, SituacaoDoApp, Streak } from './tipos';
 
 const INTERVALO_DE_CONSULTA_MS = 30 * 1000;
 
 type Sobreposta =
+  | { tipo: 'navegador' }
+  | { tipo: 'editar-bloqueio'; bloqueio: EdicaoDeBloqueio }
+  | { tipo: 'limite'; app: SituacaoDoApp }
   | { tipo: 'app'; app: SituacaoDoApp; sessaoUsoId: number; abertoEm: number; minutosRestantes?: number }
   | { tipo: 'pausa'; app: SituacaoDoApp; motivo: MotivoDeBloqueio; tentativaId: number }
   | null;
@@ -40,7 +46,9 @@ export function App() {
   const [equipados, setEquipados] = useState<string[]>([]);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [alarme, setAlarme] = useState<Alarme | null>(null);
+  const encerrandoPorLimite = useRef<number | null>(null);
   const proximoToast = useRef(1);
+  const filaDeAtalhos = useRef<Promise<void>>(Promise.resolve());
 
   const mostrarToast = useCallback((texto: string, tipo: Toast['tipo']) => {
     const id = proximoToast.current++;
@@ -52,6 +60,28 @@ export function App() {
     (erro: unknown) => mostrarToast(erro instanceof Error ? erro.message : 'Algo deu errado.', 'bloqueio'),
     [mostrarToast],
   );
+
+  useEffect(() => {
+    function aoPressionar(evento: KeyboardEvent) {
+      if (evento.repeat || evento.ctrlKey || evento.metaKey || evento.altKey || evento.isComposing) return;
+      const alvo = evento.target;
+      if (alvo instanceof HTMLElement && (alvo.isContentEditable || alvo.closest('input, textarea, select, [contenteditable="true"]'))) return;
+      const tecla = evento.key.toLowerCase();
+      if (tecla !== 'm' && tecla !== 'x') return;
+      const tipo = tecla === 'm' ? 'moedas' : 'xp';
+      filaDeAtalhos.current = filaDeAtalhos.current.then(async () => {
+        try {
+          await api.atalhoPersonagem(tipo);
+          mostrarToast(tipo === 'moedas' ? '+10 moedas' : '+100 XP', 'sucesso');
+          recarregar();
+        } catch (erro) {
+          mostrarErro(erro);
+        }
+      });
+    }
+    window.addEventListener('keydown', aoPressionar);
+    return () => window.removeEventListener('keydown', aoPressionar);
+  }, [mostrarErro, mostrarToast, recarregar]);
 
   // Barra de demo só aparece se o backend tiver as rotas de demo (DEMO=true).
   useEffect(() => {
@@ -167,6 +197,12 @@ export function App() {
 
   async function abrirApp(app: SituacaoDoApp) {
     try {
+      const metas = await api.metas();
+      if (metas.some((meta) => meta.appId === app.id && meta.status === 'ESTOURADO')) {
+        setSobreposta({ tipo: 'limite', app });
+        recarregar();
+        return;
+      }
       const aberto = await api.abrirApp(app.id);
       setSobreposta({
         tipo: 'app',
@@ -202,16 +238,77 @@ export function App() {
   }
 
   async function fecharApp(sessaoUsoId: number) {
+    if (encerrandoPorLimite.current === sessaoUsoId) return;
+    encerrandoPorLimite.current = sessaoUsoId;
     try {
       await api.fecharUso(sessaoUsoId);
     } catch (erro) {
       mostrarErro(erro);
+      encerrandoPorLimite.current = null;
+      return;
     }
     setSobreposta(null);
     recarregar();
+    encerrandoPorLimite.current = null;
   }
 
+  useEffect(() => {
+    if (sobreposta?.tipo !== 'app') return;
+    const { app, sessaoUsoId } = sobreposta;
+    let cancelado = false;
+    let consultando = false;
+
+    async function verificarLimite() {
+      if (consultando || encerrandoPorLimite.current === sessaoUsoId) return;
+      consultando = true;
+      try {
+        const metas = await api.metas();
+        if (cancelado || !metas.some((meta) => meta.appId === app.id && meta.status === 'ESTOURADO')) return;
+        encerrandoPorLimite.current = sessaoUsoId;
+        await api.fecharUso(sessaoUsoId);
+        if (!cancelado) {
+          setSobreposta((atual) => atual?.tipo === 'app' && atual.sessaoUsoId === sessaoUsoId
+            ? { tipo: 'limite', app }
+            : atual);
+          recarregar();
+        }
+      } catch (erro) {
+        if (!cancelado) mostrarErro(erro);
+      } finally {
+        encerrandoPorLimite.current = null;
+        consultando = false;
+      }
+    }
+
+    void verificarLimite();
+    const id = setInterval(verificarLimite, 1000);
+    return () => { cancelado = true; clearInterval(id); };
+  }, [sobreposta, mostrarErro, recarregar]);
+
   function conteudo() {
+    const propsDeTela: PropsDeTela = {
+      agora,
+      versao,
+      recarregar,
+      avisar: mostrarToast,
+      mostrarErro,
+      apps,
+    };
+    if (sobreposta?.tipo === 'editar-bloqueio') {
+      return <FluxoDeBloqueio {...propsDeTela} bloqueio={sobreposta.bloqueio} aoSair={() => setSobreposta(null)} />;
+    }
+    if (sobreposta?.tipo === 'navegador') {
+      return <Navegador aoVoltar={() => setSobreposta(null)} />;
+    }
+    if (sobreposta?.tipo === 'limite') {
+      return (
+        <div className="tela tela-pausa">
+          <span className="pausa-selo">{sobreposta.app.nome} está bloqueado</span>
+          <p className="pausa-motivo">O limite diário deste aplicativo foi atingido.</p>
+          <button className="botao-principal" onClick={() => { setSobreposta(null); recarregar(); }}>Voltar</button>
+        </div>
+      );
+    }
     if (sobreposta?.tipo === 'app') {
       return (
         <AppAberto
@@ -237,39 +334,31 @@ export function App() {
         />
       );
     }
-    const propsDeTela: PropsDeTela = {
-      agora,
-      versao,
-      recarregar,
-      avisar: mostrarToast,
-      mostrarErro,
-      apps,
-    };
     switch (aba) {
       case 'principal':
         return (
           <Principal
-            apps={apps}
+            {...propsDeTela}
             personagem={personagem}
             streak={streak}
             equipados={equipados}
-            aoAbrirApp={abrirApp}
             aoIniciarFoco={() => setAba('foco')}
+            aoEditarBloqueio={(bloqueio) => setSobreposta({ tipo: 'editar-bloqueio', bloqueio })}
           />
         );
       case 'foco':
         return <Foco {...propsDeTela} />;
-      case 'bloqueios':
-        return <Bloqueios {...propsDeTela} />;
       case 'estatisticas':
         return <Estatisticas {...propsDeTela} />;
       case 'rpg':
         return <Rpg {...propsDeTela} />;
+      case 'simulacao':
+        return <Simulacao apps={apps} aoAbrirApp={abrirApp} aoAbrirNavegador={() => setSobreposta({ tipo: 'navegador' })} />;
     }
   }
 
   return (
-    <div className="pagina">
+    <div className={demo ? 'pagina pagina-com-demo' : 'pagina'}>
       {demo && <BarraDemo agora={agora} aoAvancar={avancarRelogio} />}
       <Celular
         agora={agora}

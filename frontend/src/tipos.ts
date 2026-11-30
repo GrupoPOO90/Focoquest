@@ -1,4 +1,5 @@
 // Tipos das respostas do backend usadas pelo frontend (o frontend declara os próprios tipos).
+import type { RegrasWeb } from './bloqueioWeb';
 
 export type MotivoDeBloqueio = 'FOCO' | 'AGENDA' | 'META';
 
@@ -104,6 +105,7 @@ export interface SessaoDeFoco {
 export interface EntradaDePerfil {
   nome: string;
   apps: string[];
+  regrasWeb: RegrasWeb;
   diasDaSemana: number[]; // 0 = domingo
   inicio: string;
   fim: string;

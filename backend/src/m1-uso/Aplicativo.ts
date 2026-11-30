@@ -1,4 +1,4 @@
-// M1 — RN07, D13: um app do catálogo fixo; apps ESSENCIAL nunca são bloqueados.
+// M1 — RN07, D13: um app do catálogo.
 
 export type Categoria = 'DISTRACAO' | 'PRODUTIVIDADE' | 'ESSENCIAL';
 
@@ -24,7 +24,7 @@ export class Aplicativo {
     this.pacoteAndroid = pacoteAndroid;
   }
 
-  // RN07: Telefone e Mensagens precisam abrir sempre.
+  // Apps essenciais só podem ser bloqueados por um limite diário configurado.
   ehEssencial(): boolean {
     return this.categoria === 'ESSENCIAL';
   }

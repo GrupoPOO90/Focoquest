@@ -27,6 +27,16 @@ function definir(
 }
 
 describe('RN17 — GET /api/loja/itens (D21)', () => {
+  it('aplica os atalhos de moedas e XP de forma cumulativa', async () => {
+    const { app } = montar();
+    const antes = (await request(app).get('/api/personagem')).body;
+    await request(app).post('/api/personagem/atalho').send({ tipo: 'moedas' });
+    await request(app).post('/api/personagem/atalho').send({ tipo: 'xp' });
+    const depois = (await request(app).get('/api/personagem')).body;
+    expect(depois.moedas).toBe(antes.moedas + 10);
+    expect(depois.xpTotal).toBe(antes.xpTotal + 100);
+    expect(depois.xpHoje).toBe(antes.xpHoje);
+  });
   it('6 cosméticos (2 por espaço) e a poção, de 30 a 150 moedas', async () => {
     const { app } = montar();
     const itens = (await request(app).get('/api/loja/itens')).body;
@@ -82,6 +92,22 @@ describe('RN17 — POST /api/loja/comprar', () => {
 });
 
 describe('RN17 — POST /api/inventario/:itemId/equipar', () => {
+  it('desequipa um cosmético sem remover sua posse e permite equipá-lo novamente', async () => {
+    const { app } = montar();
+    await request(app).post('/api/loja/comprar').send({ itemId: 'chapeu-de-mago' });
+    await request(app).post('/api/inventario/chapeu-de-mago/equipar');
+    const removido = await request(app).post('/api/inventario/chapeu-de-mago/desequipar');
+    expect(removido.status).toBe(200);
+    expect(removido.body.inventario[0]).toMatchObject({ quantidade: 1, equipado: false });
+    const reequipado = await request(app).post('/api/inventario/chapeu-de-mago/equipar');
+    expect(reequipado.body.inventario[0].equipado).toBe(true);
+  });
+
+  it('recusa desequipar um item que o usuário não possui', async () => {
+    const { app } = montar();
+    const resposta = await request(app).post('/api/inventario/chapeu-de-mago/desequipar');
+    expect(resposta.body.erro).toBe('SEM_ITEM');
+  });
   it('equipar troca o item do mesmo espaço', async () => {
     const sistema = montar();
     definir(sistema, 200, 100);

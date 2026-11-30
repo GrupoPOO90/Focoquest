@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { Bar, BarChart, Cell, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { api } from '../api';
+import { IconeDeApp } from '../componentes/IconeDeApp';
 import { Interruptor, Segmentos, TituloDeSecao } from '../componentes/Controles';
 import { IconeFontAwesome } from '../componentes/IconeFontAwesome';
 import { diaCurto, duracao, useDados, type PropsDeTela } from '../contexto';
@@ -12,7 +13,7 @@ import type { Alarme, SugestaoDeAlarme } from '../tipos';
 const META_DE_FOCO_MIN = 50;
 const LETRAS = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
 
-type Periodo = 'semana' | 'hoje';
+type Periodo = 'semana' | 'hoje' | 'tendencia';
 
 function letraDoDia(dia: string): string {
   return LETRAS[new Date(dia + 'T12:00:00Z').getUTCDay()];
@@ -23,7 +24,9 @@ export function Estatisticas(props: PropsDeTela) {
   const [periodo, setPeriodo] = useState<Periodo>('semana');
   const [semanasAtras, setSemanasAtras] = useState(0);
   const semana = useDados(() => api.semana(periodo === 'hoje' ? 0 : semanasAtras), [versao, periodo, semanasAtras], mostrarErro);
-  const ranking = useDados(() => api.usoPorApp(periodo), [versao, periodo], mostrarErro);
+  const ranking = useDados(() => api.usoPorApp(periodo === 'hoje' ? 'hoje' : 'semana'), [versao, periodo], mostrarErro);
+  const tendencia = useDados(() => Promise.all([3, 2, 1, 0].map((offset) => api.semana(offset))), [versao], mostrarErro);
+  const totalUso = ranking?.reduce((total, app) => total + app.minutos, 0) ?? 0;
 
   const focoDeHoje = semana && periodo === 'hoje' ? semana.dias[semana.dias.length - 1].minutos : 0;
 
@@ -32,14 +35,21 @@ export function Estatisticas(props: PropsDeTela) {
       <h1>Estatísticas</h1>
       <Segmentos
         opcoes={[
+          { valor: 'hoje', rotulo: 'Dia' },
           { valor: 'semana', rotulo: 'Semana' },
-          { valor: 'hoje', rotulo: 'Hoje' },
+          { valor: 'tendencia', rotulo: 'Tendência' },
         ]}
         valor={periodo}
         aoMudar={setPeriodo}
       />
 
-      {semana === null ? (
+      {periodo === 'tendencia' ? (
+        <div className="cartao resumo-foco">
+          <span className="texto-suave">Foco nas últimas 4 semanas</span>
+          <strong className="total-foco">{tendencia ? duracao(tendencia.reduce((total, item) => total + item.total, 0)) : '–'}</strong>
+          {tendencia && <div className="grafico"><ResponsiveContainer width="100%" height={170}><BarChart data={tendencia} margin={{ top: 14, right: 4, left: -24, bottom: 0 }}><XAxis dataKey="inicio" tickFormatter={diaCurto} tick={{ fill: cores.textoSuave, fontSize: 11 }} axisLine={false} tickLine={false} /><YAxis tick={{ fill: cores.textoSuave, fontSize: 10 }} axisLine={false} tickLine={false} /><Tooltip itemStyle={{ color: cores.texto }} labelFormatter={(dia: string) => diaCurto(dia)} formatter={(minutos: number) => [duracao(minutos), 'Foco']} contentStyle={{ background: cores.cartao, border: 'none', borderRadius: 8, color: cores.texto }} /><Bar dataKey="total" fill={cores.destaque} radius={[6, 6, 0, 0]} /></BarChart></ResponsiveContainer></div>}
+        </div>
+      ) : semana === null ? (
         <p className="texto-suave">Carregando…</p>
       ) : periodo === 'hoje' ? (
         <div className="cartao resumo-foco">
@@ -83,6 +93,7 @@ export function Estatisticas(props: PropsDeTela) {
                 <YAxis tick={{ fill: cores.textoSuave, fontSize: 10 }} axisLine={false} tickLine={false} />
                 <Tooltip
                   cursor={{ fill: 'rgba(255,255,255,0.05)' }}
+                  itemStyle={{ color: cores.texto }}
                   contentStyle={{ background: cores.cartao, border: 'none', borderRadius: 8, color: cores.texto }}
                   labelFormatter={(dia: string) => diaCurto(dia)}
                   formatter={(minutos: number) => [`${minutos} min`, 'Foco']}
@@ -107,13 +118,14 @@ export function Estatisticas(props: PropsDeTela) {
         </div>
       )}
 
-      <TituloDeSecao>{periodo === 'hoje' ? 'Uso de apps hoje' : 'Uso de apps nos 7 dias'}</TituloDeSecao>
+      <div className="cartao estatistica-uso"><span className="texto-suave">{periodo === 'hoje' ? 'Tempo de uso hoje' : 'Tempo de uso nos últimos 7 dias'}</span><strong className="total-foco">{ranking === null ? '–' : duracao(totalUso)}</strong></div>
+      <TituloDeSecao>{periodo === 'hoje' ? 'Aplicativos mais usados hoje' : 'Aplicativos mais usados nos últimos 7 dias'}</TituloDeSecao>
       <div className="cartao ranking">
         {ranking === null && <p className="texto-suave">Carregando…</p>}
         {ranking?.length === 0 && <p className="vazio">Nenhum uso registrado.</p>}
         {ranking?.map((uso, posicao) => (
           <div key={uso.appId} className="ranking-linha">
-            <span className="ranking-posicao">{posicao + 1}</span>
+            <span className="ranking-posicao">{props.apps.find((app) => app.id === uso.appId) ? <IconeDeApp app={props.apps.find((app) => app.id === uso.appId)!} /> : posicao + 1}</span>
             <span className="ranking-nome">{uso.nome}</span>
             <div className="barra-trilho">
               <div

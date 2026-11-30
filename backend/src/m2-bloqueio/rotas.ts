@@ -2,6 +2,7 @@
 import { Request, Response, Router } from 'express';
 import { ErroDeDominio } from '../comum/erros.js';
 import { ServicoDePausaConsciente } from './ServicoDePausaConsciente.js';
+import { lerRegrasWeb } from './RegrasWeb.js';
 import { EntradaDePerfil, ServicoDePerfis } from './ServicoDePerfis.js';
 
 export function criarRotasDePerfis(servico: ServicoDePerfis): Router {
@@ -57,7 +58,7 @@ function lerEntradaDePerfil(corpo: unknown): EntradaDePerfil {
   if (typeof corpo !== 'object' || corpo === null) {
     throw new ErroDeDominio('ENTRADA_INVALIDA', 'Envie os dados do perfil em JSON.');
   }
-  const { nome, apps, diasDaSemana, inicio, fim } = corpo as Record<string, unknown>;
+  const { nome, apps, diasDaSemana, inicio, fim, regrasWeb } = corpo as Record<string, unknown>;
   if (typeof nome !== 'string' || typeof inicio !== 'string' || typeof fim !== 'string') {
     throw new ErroDeDominio('ENTRADA_INVALIDA', 'nome, inicio e fim devem ser textos.');
   }
@@ -67,7 +68,7 @@ function lerEntradaDePerfil(corpo: unknown): EntradaDePerfil {
   if (!Array.isArray(diasDaSemana) || !diasDaSemana.every((dia) => typeof dia === 'number')) {
     throw new ErroDeDominio('ENTRADA_INVALIDA', 'diasDaSemana deve ser uma lista de números.');
   }
-  return { nome, apps, diasDaSemana, inicio, fim };
+  return { nome, apps, diasDaSemana, inicio, fim, regrasWeb: regrasWeb === undefined ? undefined : lerRegrasWeb(regrasWeb) };
 }
 
 // RN08: tela de pausa consciente.

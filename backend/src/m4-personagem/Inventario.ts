@@ -53,6 +53,14 @@ export class Inventario {
     this.buscarPosse(itemId).equipado = true;
   }
 
+  desequipar(itemId: string): void {
+    const item = this.exigirItem(itemId);
+    if (!(item instanceof ItemCosmetico)) {
+      throw new ErroDeDominio('ENTRADA_INVALIDA', `${item.nome} não pode ser desequipado.`);
+    }
+    this.buscarPosse(itemId).equipado = false;
+  }
+
   // RN16, RN17: usa uma poção (SEM_ITEM se não tiver; HP_CHEIO se não precisar).
   usarPocao(itemId: string, personagem: Personagem): void {
     const item = this.exigirItem(itemId);

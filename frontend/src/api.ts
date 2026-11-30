@@ -62,6 +62,8 @@ export const api = {
     chamar<{ liberadoAte: string }>('POST', `/tentativas/${tentativaId}/ignorar`),
 
   personagem: () => chamar<Personagem>('GET', '/personagem'),
+  atalhoPersonagem: (tipo: 'moedas' | 'xp') =>
+    chamar<Personagem>('POST', '/personagem/atalho', { tipo }),
   streak: () => chamar<Streak>('GET', '/streak'),
   avisosDeMeta: () => chamar<AvisoDeMeta[]>('GET', '/limites/avisos'),
   alarmesPendentes: () => chamar<Alarme[]>('GET', '/alarmes/pendentes'),
@@ -75,6 +77,8 @@ export const api = {
 
   // M3 — metas diárias
   metas: () => chamar<MetaDiaria[]>('GET', '/limites'),
+  criarLimites: (apps: string[], minutos: number) =>
+    chamar<MetaDiaria[]>('POST', '/limites', { apps, minutos }),
   definirMeta: (appId: string, minutos: number) =>
     chamar<MetaDiaria>('PUT', `/limites/${appId}`, { minutos }),
   removerMeta: (appId: string) => chamar<void>('DELETE', `/limites/${appId}`),
@@ -109,6 +113,7 @@ export const api = {
   inventario: () => chamar<ResultadoDaLoja>('GET', '/inventario'),
   comprar: (itemId: string) => chamar<ResultadoDaLoja>('POST', '/loja/comprar', { itemId }),
   equipar: (itemId: string) => chamar<ResultadoDaLoja>('POST', `/inventario/${itemId}/equipar`),
+  desequipar: (itemId: string) => chamar<ResultadoDaLoja>('POST', `/inventario/${itemId}/desequipar`),
   usarPocao: (itemId: string) => chamar<ResultadoDaLoja>('POST', `/inventario/${itemId}/usar`),
 
   // M5 — missões e conquistas

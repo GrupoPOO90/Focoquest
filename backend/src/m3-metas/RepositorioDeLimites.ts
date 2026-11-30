@@ -62,6 +62,12 @@ export class RepositorioDeLimites {
     }
   }
 
+  definirVarios(limites: LimiteDiario[]): void {
+    this.banco.transaction(() => {
+      for (const limite of limites) this.definir(limite);
+    })();
+  }
+
   remover(usuarioId: number, appId: string): void {
     this.banco
       .prepare('DELETE FROM limites_diarios WHERE usuario_id = ? AND app_id = ?')

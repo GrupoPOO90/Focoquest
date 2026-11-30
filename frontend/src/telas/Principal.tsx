@@ -1,15 +1,15 @@
-// Tela Principal: streak, card do personagem, grade de apps e botão de iniciar foco.
 import { Sprite } from '../componentes/Sprite';
 import { IconeFontAwesome } from '../componentes/IconeFontAwesome';
-import type { Personagem, SituacaoDoApp, Streak } from '../tipos';
+import type { PropsDeTela } from '../contexto';
+import { Bloqueios, type EdicaoDeBloqueio } from './Bloqueios';
+import type { Personagem, Streak } from '../tipos';
 
-interface Props {
-  apps: SituacaoDoApp[];
+interface Props extends PropsDeTela {
   personagem: Personagem | null;
   streak: Streak | null;
   equipados: string[];
-  aoAbrirApp: (app: SituacaoDoApp) => void;
   aoIniciarFoco: () => void;
+  aoEditarBloqueio: (bloqueio: EdicaoDeBloqueio) => void;
 }
 
 const TEXTO_DE_HOJE: Record<Streak['hoje'], string> = {
@@ -19,9 +19,10 @@ const TEXTO_DE_HOJE: Record<Streak['hoje'], string> = {
   SEM_METAS: 'Defina metas para contar a streak',
 };
 
-export function Principal({ apps, personagem, streak, equipados, aoAbrirApp, aoIniciarFoco }: Props) {
+export function Principal({ personagem, streak, equipados, aoIniciarFoco, ...props }: Props) {
   return (
     <div className="tela tela-principal">
+      <h1>Principal</h1>
       <div className="cartao cartao-streak">
         <span className="streak-fogo"><IconeFontAwesome nome="fire" /></span>
         <div>
@@ -34,19 +35,7 @@ export function Principal({ apps, personagem, streak, equipados, aoAbrirApp, aoI
 
       <CartaoDoPersonagem personagem={personagem} equipados={equipados} />
 
-      <div className="grade-apps">
-        {apps.map((app) => (
-          <button key={app.id} className="app" onClick={() => aoAbrirApp(app)}>
-            <span className={`app-icone categoria-${app.categoria.toLowerCase()}`}>
-              {app.icone}
-              {app.bloqueado && <span className="selo selo-bloqueio"><IconeFontAwesome nome="lock" tamanho={11} /></span>}
-              {!app.bloqueado && app.aviso && <span className="selo selo-aviso"><IconeFontAwesome nome="warning" tamanho={11} /></span>}
-              {app.aberto && <span className="ponto-aberto" />}
-            </span>
-            <span className="app-nome">{app.nome}</span>
-          </button>
-        ))}
-      </div>
+      <Bloqueios {...props} />
 
       <button className="botao-principal" onClick={aoIniciarFoco}>
         Iniciar foco

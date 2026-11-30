@@ -97,6 +97,8 @@ export function montarSistema(inicioIso: string, aleatorio: () => number = () =>
     new PausaConsciente(),
   );
   const bloqueador = new BloqueioComLiberacao(bloqueadorComposto, repositorioDeTentativas);
+  const repositorioDeLimites = new RepositorioDeLimites(banco);
+  const bloqueioPorLimite = new BloqueioPorLimite(repositorioDeLimites, consultaDeUso);
 
   // M1 (serviço de uso)
   const servicoDeUso = new ServicoDeUsoDeApps(
@@ -105,6 +107,7 @@ export function montarSistema(inicioIso: string, aleatorio: () => number = () =>
     relogio,
     bloqueador,
     servicoDePausaConsciente,
+    new BloqueioComLiberacao(bloqueioPorLimite, repositorioDeTentativas),
   );
 
   const repositorioDeHistorico = new RepositorioDeHistorico(banco);
@@ -123,8 +126,7 @@ export function montarSistema(inicioIso: string, aleatorio: () => number = () =>
   );
 
   // M3
-  const repositorioDeLimites = new RepositorioDeLimites(banco);
-  bloqueadorComposto.adicionar(new BloqueioPorLimite(repositorioDeLimites, consultaDeUso));
+  bloqueadorComposto.adicionar(bloqueioPorLimite);
   const servicoDeMetas = new ServicoDeMetas(repositorioDeLimites, consultaDeUso, relogio);
   const repositorioDeFoco = new RepositorioDeFoco(banco);
   bloqueadorComposto.adicionar(

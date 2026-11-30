@@ -230,7 +230,13 @@ function Loja({
           </div>
           {item.tipo === 'COSMETICO' ? (
             item.equipado ? (
-              <span className="selo-texto sucesso">Equipado</span>
+              <button
+                className="botao-secundario"
+                disabled={ocupado}
+                onClick={() => acao(() => api.desequipar(item.id), `${item.nome} desequipado`)}
+              >
+                Desequipar
+              </button>
             ) : (
               <button
                 className="botao-secundario destaque"
